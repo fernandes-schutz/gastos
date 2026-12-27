@@ -12,8 +12,8 @@ const E = {sec: 'lanc', aba: 'diario', m: +hoje.slice(5,7), filtro: lembrar('fil
            est: 'mes', tipo: 'D', cat: null, sub: null, conta: null};
 
 const ICO = {lanc: 'M4 3h13a2 2 0 0 1 2 2v14H6a2 2 0 0 1-2-2zM8 7h7M8 11h7', est: 'M4 20h17M7 16V9M12 16V4M17 16v-5',
-             contas: 'M3 6h18v13H3zM3 10h18M7 15h4', ins: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v6M12 16.5v.5'};
-const SECS = [['lanc','Lançamentos'],['est','Estatística'],['contas','Contas'],['ins','Pendentes']];
+             contas: 'M3 6h18v13H3zM3 10h18M7 15h4', conf: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.800a2.200 2.200 0 1 0 0 4.400 2.200 2.200 0 0 0 0-4.400zM9 14.800a2.200 2.200 0 1 0 0 4.400 2.200 2.200 0 0 0 0-4.400z'};
+const SECS = [['lanc','Lançamentos'],['est','Estatística'],['contas','Contas'],['conf','Configurações']];
 const ABAS = [['diario','Diário'],['cal','Calendário'],['mes','Mês'],['total','Total']];
 
 /* ---------- seleção e somas ---------- */
@@ -78,13 +78,13 @@ function colunas(series, rotulo) { // series: [{nome, cor, v:[12]}]
 
 /* ---------- telas ---------- */
 const T = {
-  diario: () => porDia(doMes(E.m, base()).filter(x => !ladoCartao(x))),
+  diario: () => porDia(doMes(E.m, base()).filter(x => !ladoCartao(x) && visivel(x))),
   cal() {
     const a = grupo(doMes(E.m, base()), x => +x.d.slice(8)), ini = new Date(+ANO, E.m-1, 1).getDay(), n = new Date(+ANO, E.m, 0).getDate();
     let s = '<div class="cal">' + SEM.map(x => `<div class="cab">${x}</div>`).join('') + '<div></div>'.repeat(ini);
     for (let d = 1; d <= n; d++) { const xs = a.get(d) || [], r = soma(xs,'R'), g = soma(xs,'D'), iso = `${ANO}-${String(E.m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
       s += `<button data-dia="${iso}" class="${iso === hoje ? 'hoje' : ''}"><b>${d}</b>${r ? `<span class="ent">${curto(r)}</span>` : ''}${g ? `<span class="sai">${curto(g)}</span>` : ''}</button>`; }
-    return s + '</div>' + (E.dia ? porDia(base().filter(x => x.d === E.dia && !ladoCartao(x))) : '<p class="sub" style="padding-top:12px">Toque num dia para ver os lançamentos.</p>');
+    return s + '</div>' + (E.dia ? porDia(base().filter(x => x.d === E.dia && !ladoCartao(x) && visivel(x))) : '<p class="sub" style="padding-top:12px">Toque num dia para ver os lançamentos.</p>');
   },
   mes() {
     const b = base(), r = [], g = []; for (let m = 1; m <= 12; m++) { const a = doMes(m, b); r.push(soma(a,'R')); g.push(soma(a,'D')); }
@@ -97,18 +97,18 @@ const T = {
   total() {
     const mAnt = E.m > 1 ? `${ANO}-${String(E.m-1).padStart(2,'0')}` : `${ANO-1}-12`, a = doMes(E.m, base()), ant = todos().filter(x => x.d.slice(0,7) === mAnt), g = soma(a,'D'), ga = soma(ant,'D');
     const per = ANO + String(E.m).padStart(2,'0'), orc = new Map();
-    for (const o of API.orc.filter(o => o.desde <= per).sort((p, q) => p.desde.localeCompare(q.desde))) orc.set(o.cat, o.valor);
-    const it = [...orc].map(([k, v]) => [k, v, soma(a.filter(x => x.k === k), 'D')]);
+    for (const o of [...API.orc].filter(o => o.desde <= per).sort((p, q) => p.desde.localeCompare(q.desde))) orc.set(o.cat, o.valor);
+    const it = [...orc].filter(x => x[1] > 0).map(([k, v]) => [k, v, soma(a.filter(x => x.k === k), 'D')]);
     if (it.length > 1) it.unshift(['Total', it.reduce((s, x) => s + x[1], 0), it.reduce((s, x) => s + x[2], 0)]);
     const n = new Date(+ANO, E.m, 0).getDate(), pos = hoje.slice(0,7) === `${ANO}-${per.slice(4)}` ? +hoje.slice(8) / n * 100 : null;
-    return `<div class="bloco"><h2>Orçamento</h2>${pos ? '' : '<p class="sub">Gasto de cada categoria no mês.</p>'}` + it.map(([k, o, v], n) => `<div class="orc${pos && !n ? ' com' : ''}"><span>${esc(k)}</span>
+    return (it.length ? `<div class="bloco"><h2>Orçamento</h2>${pos ? '' : '<p class="sub">Gasto de cada categoria no mês.</p>'}` + it.map(([k, o, v], n) => `<div class="orc${pos && !n ? ' com' : ''}"><span>${esc(k)}</span>
         <span class="tr"><i class="${v > o ? 'est' : ''}" style="width:${Math.min(100, Math.max(0, v / o * 100))}%"></i>${pos ? `<u style="left:${pos}%"></u>${n ? '' : `<b class="hj" style="left:clamp(20px,${pos}%,calc(100% - 20px))">hoje</b>`}` : ''}</span>
-        <b>${num(o)}</b><span class="pe" style="grid-column:auto"><span>${num(v)} (${Math.round(v/o*100)}%)</span><span>${v > o ? 'estourou ' + num(v-o) : 'resta ' + num(o-v)}</span></span></div>`).join('') + `</div>
+        <b>${num(o)}</b><span class="pe" style="grid-column:auto"><span>${num(v)} (${Math.round(v/o*100)}%)</span><span>${v > o ? 'estourou ' + num(v-o) : 'resta ' + num(o-v)}</span></span></div>`).join('') + '</div>' : '') + `
       <div class="bloco"><h2>Resumo do mês</h2>
         ${ga ? `<div class="par"><span>Despesa em relação a ${MES[(E.m+10)%12]}</span><span>${Math.round(g/ga*100)}%</span></div>` : ''}
         ${[...grupo(a.filter(x => x.t === 'D'), x => x.c)].map(([c, xs]) => [c, soma(xs,'D')]).sort((p, q) => q[1]-p[1]).map(([c, v]) => `<div class="par"><span>${esc(c)}</span><span>${num(v)}</span></div>`).join('')}</div>
       <div class="bloco"><h2>Fora do total</h2>
-        <div class="par"><span>Devolvido (compras menos estornos)</span><span>${num(soma(a,'V'))}</span></div>
+        <div class="par"><span>Devoluções (compras menos estornos)</span><span>${num(soma(a,'V'))}</span></div>
         <div class="par"><span>Repasses (saídas menos entradas)</span><span>${num(soma(a,'P'))}</span></div></div>`;
   },
   est() {
@@ -125,43 +125,41 @@ const T = {
   contas() {
     const a = doMes(E.m, base()), por = grupo(a, x => x.c), col = 'style="grid-template-columns:1fr repeat(2,minmax(82px,120px))"';
     const vs = xs => `<span class="ent">${num(soma(xs,'R'))}</span><span class="sai">${num(soma(xs,'D'))}</span>`;
-    if (E.conta) return `<div class="bloco"><button class="par" data-conta="" style="width:100%"><span>‹ Todas as contas</span><b>${esc(E.conta)}</b></button></div>` + porDia(a.filter(x => x.c === E.conta || x.cd === E.conta));
+    if (E.conta) return `<div class="bloco"><button class="par" data-conta="" style="width:100%"><span>‹ Todas as contas</span><b>${esc(E.conta)}</b></button></div>` + porDia(a.filter(x => (x.c === E.conta || x.cd === E.conta) && visivel(x)));
     return `<p class="sub" style="padding-top:12px">Receita e despesa do mês. Saldos ainda não entram nesta versão.</p>` + GRUPOS.map(g => {
       const cs = API.contas.filter(x => x.g === g && (x.at || por.has(x.c))).map(x => x.c);
       return `<div class="bloco"><div class="mes gc" ${col}><b>${g}</b>${vs(cs.flatMap(c => por.get(c) || []))}</div>` + cs.map(c =>
         `<button class="mes" ${col.replace('style', por.has(c) ? 'style' : 'data-vazia style')} data-conta="${esc(c)}"><span>${esc(c)}</span>${vs(por.get(c) || [])}</button>`).join('') + '</div>'; }).join('');
   },
-  ins() { const ord = f => todos().filter(f).sort((p, q) => q.d.localeCompare(p.d)), a = ord(x => x.k === 'a inserir'), c = ord(x => x.q);
-    return `<div class="bloco"><h2>${c.length} lançamentos a conferir</h2><p class="sub">Já têm categoria e contam nos totais. O que falta está na nota.</p>${c.map(x => linha([x], 1)).join('')}</div>
-      <div class="bloco"><h2>${a.length} lançamentos a inserir</h2><p class="sub">Toque em Editar para escolher a categoria. Soma ${num(a.reduce((s, x) => s + x.v, 0))}, já descontados os estornos.</p>${junta(a).map(xs => linha(xs, 1)).join('')}</div>`; },
   busca() { const q = E.busca.toLowerCase(), a = todos().filter(x => !ladoCartao(x) && `${x.l} ${x.n} ${x.k} ${x.s} ${x.c} ${x.u} ${num(Math.abs(x.v))} ${Math.abs(x.v).toFixed(2)} ${num(Math.abs(x.x))}`.toLowerCase().includes(q)).sort((p, r) => r.d.localeCompare(p.d)), cs = junta(a), vis = cs.slice(0, 400);
     return `<div class="bloco"><h2>${cs.length} resultado${cs.length === 1 ? '' : 's'}</h2><p class="sub">Despesa ${num(soma(a,'D'))} · Receita ${num(soma(a,'R'))}${cs.length > 400 ? '. Mostrando os 400 mais recentes.' : ''}</p></div>` + (cs.length ? porDia(vis.flat()) : ''); }
 };
 
 function desenha(topo) {
-  const conf = !E.busca && (E.sec === 'conf' || E.sec === 'rep'), anual = E.busca || E.sec === 'ins' || conf || (E.sec === 'est' && E.est === 'ano') || (E.sec === 'lanc' && E.aba === 'mes');
-  const geral = E.busca || E.sec === 'ins' || conf, [a0, a1] = anos();
-  $('#periodo').textContent = geral ? (conf ? (E.sec === 'rep' ? 'Repetições' : 'Configurações') : 'Tudo') : anual ? ANO : `${MES[E.m-1]} ${ANO}`;
+  const y0 = scrollY, conf = ehConf(), anual = E.busca || conf || (E.sec === 'est' && E.est === 'ano') || (E.sec === 'lanc' && E.aba === 'mes');
+  const geral = E.busca || conf, [a0, a1] = anos();
+  $('#periodo').textContent = geral ? (conf ? CFG[E.sec] : 'Tudo') : anual ? ANO : `${MES[E.m-1]} ${ANO}`;
   $('#ant').disabled = geral || (+ANO <= a0 && (anual || E.m === 1)); $('#prox').disabled = geral || (+ANO >= a1 && (anual || E.m === 12));
   $('#ant').style.opacity = $('#ant').disabled ? .25 : 1; $('#prox').style.opacity = $('#prox').disabled ? .25 : 1;
-  $('#nav').innerHTML = SECS.map(([k, n]) => `<button data-sec="${k}" ${E.sec === k ? 'aria-current="page"' : ''}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${ICO[k]}"/></svg>${n}</button>`).join('');
+  $('#nav').innerHTML = SECS.map(([k, n]) => `<button data-sec="${k}" ${E.sec === k || (k === 'conf' && E.sec in CFG) ? 'aria-current="page"' : ''}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${ICO[k]}"/></svg>${n}</button>`).join('');
   $('#abas').innerHTML = E.sec === 'lanc' && !E.busca ? ABAS.map(([k, n]) => `<button role="tab" data-aba="${k}" aria-selected="${E.aba === k}">${n}</button>`).join('') : '';
   const a = anual ? base() : doMes(E.m, base()), r = soma(a,'R'), g = soma(a,'D');
-  $('#resumo').hidden = !!E.busca || E.sec === 'ins' || conf; $('#ant').hidden = $('#prox').hidden = $('#filtro').hidden = $('#busca').hidden = $('#conf').hidden = conf; $('#novo').hidden = E.sec === 'conf' && conf;
+  $('#resumo').hidden = !!E.busca || conf; $('#ant').hidden = $('#prox').hidden = $('#filtro').hidden = $('#busca').hidden = conf; $('#novo').hidden = conf && (E.sec === 'conf' || E.sec === 'ins');
   $('#resumo').innerHTML = `<div><span>Receita</span><b class="ent">${num(r)}</b></div><div><span>Despesa</span><b class="sai">${num(g)}</b></div><div><span>Total</span><b>${num(r-g)}</b></div>`;
   $('#tela').innerHTML = T[E.busca ? 'busca' : E.sec === 'lanc' ? E.aba : E.sec]();
   if (topo) scrollTo(0, 0);
+  marcaTela(y0);
 }
 let voltar, aberta = null;
 function abre(i) { // i: posição em L, ou as linhas de uma repetição
   const ps = Array.isArray(i) ? i : partes(L[i]), x = ps[0], so = ps.length === 1, dt = (k, v) => `<dt>${k}</dt><dd>${v}</dd>`;
-  const nome = {D:'Despesa',R:'Receita',T:'Transferência',P:'Repasse',V:'Devolvido'}, ts = [...new Set(ps.map(y => y.t))];
+  const nome = {D:'Despesa',R:'Receita',T:'Transferência'}, tit = 'RT'.includes(x.t) && ps.every(y => y.t === x.t) ? x.t : 'D';
   const cat = y => esc(y.k) + (y.s ? ' › ' + esc(y.s) : ''), nat = y => y.b ? 'Business · ' + esc(y.u) : 'Pessoal' + (y.du ? ' · dedutível' : '');
-  const neu = '<span class="neu">—</span>', desp = ts.includes('D');
+  const neu = '<span class="neu">—</span>';
   // ordem da entrada manual; o rateio só repete o bloco Categoria + Nota + Natureza
   const par = y => `<dl class="ct">${dt('Categoria', `<span>${cat(y)}</span>${so ? '' : `<span>${num(val(y))}</span>`}`)}${dt('Nota', esc(y.n) || neu)}${dt('Natureza', y.t === 'T' ? neu : nat(y))}</dl>`;
   F = null; aberta = ps;
-  $('#ficha').innerHTML = `<button class="x" data-fecha aria-label="Fechar">×</button><h1 class="tp t${desp ? 'D' : ts[0]}">${desp ? 'Despesa' : nome[ts[0]]}</h1>
+  $('#ficha').innerHTML = `<button class="x" data-fecha aria-label="Fechar">×</button><h1 class="tp t${tit}">${nome[tit]}</h1>
     <dl>${dt('Valor', `${seloRep(x)}<b class="gd">$ ${num(total(ps))}</b>`)}${dt('Estabelecimento', `<h2>${esc(x.l)}</h2>`)}${dt('Conta', esc(x.c) + (x.cd ? ' → ' + esc(x.cd) : ''))}${dt('Dia e hora', `${x.d.slice(8)}/${x.d.slice(5,7)}/${x.d.slice(0,4)} (${SEM[new Date(x.d + 'T12:00').getDay()]})${x.h ? ' ' + x.h : ''}`)}${so ? '' : dt('Rateio', ps.length + ' partes')}</dl>
     ${ps.map(par).join('')}
     <div class="tres"><button class="prim" data-editar>Editar</button><button data-copiar>Copiar</button><button class="sai" data-apagar>Apagar</button></div><div id="rec">${x.f.length ? '<p class="neu">Abrindo recibo…</p>' : ''}</div>`;
@@ -174,13 +172,10 @@ function abre(i) { // i: posição em L, ou as linhas de uma repetição
 function painel() { $('#recado').hidden = true; $('#ficha').hidden = $('#fundo').hidden = false; document.body.classList.add('trava'); if (!history.state?.painel) history.pushState({painel: 1}, ''); }
 function some() { $('#ficha').hidden = $('#fundo').hidden = true; $('#ficha').innerHTML = ''; F = aberta = null; document.body.classList.remove('trava'); $(`#tela [data-i="${voltar}"]`)?.focus({preventScroll: true}); }
 const largar = () => !F?.gravando && (!F?.mexeu || confirm('Sair sem salvar?'));
-function fecha() { if ($('#ficha').hidden) return; some(); if (history.state?.painel) { pulando = true; history.back(); } }
-let pulando = false;
-addEventListener('popstate', () => { if (pulando) { pulando = false; return; } if ($('#ficha').hidden) return; if (fechaFolha()) return history.pushState({painel: 1}, ''); if (largar()) some(); else history.pushState({painel: 1}, ''); });
-
+function fecha() { if ($('#ficha').hidden) return; some(); if (history.state?.painel) pular(history.state.folha ? 2 : 1); }
 const erro = e => !navigator.onLine || /fetch|network/i.test(e?.message) ? 'Sem internet.' : /jwt|session|refresh/i.test(e?.message) ? 'A sessão expirou: entre de novo.' : e?.message || String(e);
 function troca(id, novas) { L = L.filter(x => x.g !== id).concat(novas); indexa(); }
-function indexa() { L.forEach((x, i) => { x.i = i; }); }
+function indexa() { L.forEach((x, i) => { x.i = i; }); marcaZerados(); }
 let rel;
 function recado(t, acao, f) { const r = $('#recado'); r.innerHTML = `<span>${esc(t)}</span>${acao ? `<button>${esc(acao)}</button>` : ''}`; r.hidden = false; if (acao) r.querySelector('button').onclick = () => { r.hidden = true; f(); }; clearTimeout(rel); rel = setTimeout(() => { r.hidden = true; }, acao ? 8000 : 2500); }
 
@@ -188,8 +183,7 @@ document.addEventListener('click', ev => {
   const b = ev.target.closest('button,[data-mes],#fundo'); if (!b) return; const d = b.dataset;
   if (b.closest('#login,#recado')) return;
   if (b.id === 'fundo' || 'fecha' in d) { if (largar()) fecha(); return; }
-  if (b.id === 'novo') return E.sec === 'rep' ? editaRep() : novoLanc();
-  if (b.id === 'conf') { Object.assign(E, {sec: 'conf', busca: ''}); $('#busca').value = ''; return desenha(1); }
+  if (b.id === 'novo') return E.sec === 'rep' ? editaRep() : ehConf() ? novoCfg() : novoLanc();
   if (b.id === 'sair') { if (confirm('Sair da conta neste aparelho?')) API.sair().finally(() => location.reload()); return; }
   const rep = aberta && API.reps.find(r => r.id === aberta[0].g); // card aberto pela lista de repetições
   if (rep && 'editar' in d) return editaRep(rep);
@@ -204,7 +198,7 @@ document.addEventListener('click', ev => {
     const s = b.id === 'ant' ? -1 : 1, anual = (E.sec === 'est' && E.est === 'ano') || (E.sec === 'lanc' && E.aba === 'mes');
     if (anual) ANO = String(+ANO + s); else { E.m += s; if (E.m < 1 || E.m > 12) { ANO = String(+ANO + s); E.m = s < 0 ? 12 : 1; } }
     E.dia = null; return desenha(1); }
-  if (d.sec) { Object.assign(E, {sec: d.sec, busca: '', conta: null, cat: null, sub: null}); $('#busca').value = ''; return desenha(1); }
+  if (d.sec) { Object.assign(E, {sec: d.sec, busca: '', conta: null, cat: null, sub: null, pai: null}); $('#busca').value = ''; return desenha(1); }
   if (d.aba) { E.aba = d.aba; E.dia = null; return desenha(1); }
   if (d.mes) { E.m = +d.mes; if (E.sec === 'lanc') { E.aba = 'diario'; return desenha(1); } E.est = 'mes'; return desenha(); }
   if (d.dia) { E.dia = d.dia; return desenha(); }
@@ -242,6 +236,7 @@ $('#login').addEventListener('submit', async ev => {
 document.addEventListener('visibilitychange', () => { // voltou ao app depois de um tempo: busca o que mudou em outro aparelho
   if (!LOCAL && !document.hidden && lido && Date.now() - lido > 300000 && $('#ficha').hidden) carregar().catch(console.error); });
 document.addEventListener('DOMContentLoaded', async () => {
+  iniciaHistorico();
   $('#local').hidden = !LOCAL; 
   if (!LOCAL && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(console.error);
   try { if (await API.iniciar()) await entrou(); else { $('#login').hidden = false; } } catch (e) { console.error(e); $('#login').hidden = false; $('#errologin').textContent = erro(e); $('#errologin').hidden = false; }

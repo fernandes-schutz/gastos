@@ -92,7 +92,7 @@ async function salvaModoRep(f, j) { // formulário aberto pela tela Repetições
   f.mexeu = false; fecha(); desenha(); recado('Salvo.'); await repeticoesDoDia();
 }
 
-/* ---------- Configurações e lista de repetições ---------- */
+/* ---------- lista de repetições ---------- */
 const listaReps = () => API.reps.filter(r => r.ativa && !r.modelo.fim).sort((a, b) => a.proxima.localeCompare(b.proxima) || a.modelo.estabelecimento.localeCompare(b.modelo.estabelecimento));
 /* a repetição no mesmo formato de um lançamento, com a próxima data: usa a mesma linha, o mesmo card e o mesmo formulário */
 const linhasRep = r => { const m = r.modelo; return API.linhas({id: r.id, valor: m.valor, estabelecimento: m.estabelecimento, conta_id: m.conta_id, conta_destino_id: m.conta_destino_id, quando: `${r.proxima}T${m.hora || '12:00'}`, partes: m.partes.map((p, ordem) => ({...p, ordem})), anexos: []}); };
@@ -102,10 +102,9 @@ function linhaRep(r) {
     <span><span class="m">${esc(x.l)}<em>${esc(x.n)}</em></span><small>${esc(x.c)}${x.cd ? ' → ' + esc(x.cd) : ''} · ${ps.length > 1 ? ps.length + ' partes' : esc(x.k + (x.s ? ' › ' + x.s : ''))}${r.parcelas ? ' · ' + parcela(x) : ''}</small></span>
     <span class="v ${cor(ps)}">${num(total(ps))}</span></button>`;
 }
-T.conf = () => `<div class="bloco cfg"><button class="par" data-sec="rep"><span>Repetições</span><i>›</i></button>${LOCAL ? '' : '<button class="par" id="sair"><span>Sair da conta</span></button>'}</div>`;
 T.rep = () => {
   const a = listaReps().map(r => [r, linhasRep(r)]), tipo = ps => ps.every(p => p.t === 'R') ? 'R' : ps.every(p => p.t === 'T') ? 'T' : 'D';
-  return '<div class="bloco cfg"><button class="par" data-sec="conf"><span>‹ Configurações</span></button></div>' + (a.length ? [['Despesa', 'D'], ['Receita', 'R'], ['Transferência', 'T']].map(([n, t]) => { const xs = a.filter(([, ps]) => tipo(ps) === t);
+  return voltaConf() + (a.length ? [['Despesa', 'D'], ['Receita', 'R'], ['Transferência', 'T']].map(([n, t]) => { const xs = a.filter(([, ps]) => tipo(ps) === t);
     return xs.length ? `<div class="bloco"><div class="par"><b>${n}</b><b>${num(xs.reduce((s, [, ps]) => s + total(ps), 0))}</b></div>${xs.map(([r]) => linhaRep(r)).join('')}</div>` : ''; }).join('') : '<p class="vz">Nenhuma repetição. Toque em + para criar.</p>');
 };
 function editaRep(r, copia) { // sem r: nova

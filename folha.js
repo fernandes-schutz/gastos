@@ -6,7 +6,7 @@ const GRUPOS = ['Contas de banco', 'Dinheiro', 'Cartões de crédito', 'Carteira
 
 function abreFolha(titulo, corpo, mais = '') {
   const f = $('#folha'); f.innerHTML = `<div class="ft"><b>${titulo}</b>${mais}<button type="button" data-ffecha aria-label="Fechar">×</button></div>${corpo}`;
-  f.hidden = false; $('#ficha').classList.add('comfolha');
+  f.hidden = false; if (history.state?.painel && !history.state.folha) history.pushState({painel: 1, folha: 1}, ''); $('#ficha').classList.add('comfolha');
 }
 function fechaFolha() { const f = $('#folha'), aberta = !!f && !f.hidden; if (f) { f.hidden = true; f.innerHTML = ''; } $('#ficha').classList.remove('comfolha'); C = G = null; return aberta; }
 
@@ -51,6 +51,7 @@ function calcFeito(avisa) { // passa o resultado para o campo
 
 /* ---------- categoria: primeiro a categoria, depois a subcategoria ---------- */
 const letras = t => liso(t).replace(/^[^a-z0-9]+(?=.*[a-z0-9])/, ''); // ordem alfabética sem contar o emoji
+const ordCat = (a, b) => (a.o || 0) - (b.o || 0) || letras(a.s).localeCompare(letras(b.s)), ordConta = (a, b) => (a.o || 0) - (b.o || 0) || a.c.localeCompare(b.c);
 const chaveCat = c => c.t + '|' + c.k, foraTotal = c => c.t !== F.tipo;
 const valeCat = c => c.t === F.tipo || (F.tipo === 'D' && ('VP'.includes(c.t) || (c.t === 'T' && c.s === 'carteira')));
 function abreCat(i) {
@@ -58,7 +59,7 @@ function abreCat(i) {
   G = {i, sel: at ? chaveCat(at) : null, nova: false}; pintaCat(); $(`[data-abrecat="${i}"]`).scrollIntoView({block: 'start'}); $('#folha .on')?.scrollIntoView({block: 'nearest'});
 }
 function pintaCat() {
-  const atual = F.partes[G.i].k, cs = API.cats.filter(c => valeCat(c) && (c.at || c.id === atual)).sort((a, b) => foraTotal(a) - foraTotal(b) || letras(a.k).localeCompare(letras(b.k)) || letras(a.s).localeCompare(letras(b.s))), g = grupo(cs, chaveCat);
+  const atual = F.partes[G.i].k, cs = API.cats.filter(c => valeCat(c) && (c.at || c.id === atual)), pos0 = new Map([...grupo(API.cats, chaveCat)].map(([k, l]) => [k, Math.min(...l.map(posCat))])); cs.sort((a, b) => foraTotal(a) - foraTotal(b) || pos0.get(chaveCat(a)) - pos0.get(chaveCat(b)) || letras(a.k).localeCompare(letras(b.k)) || ordCat(a, b)); const g = grupo(cs, chaveCat);
   const pos = $('#folha .c1')?.scrollTop || 0;
   if (G.nova) {
     abreFolha('Nova categoria', `<div class="nova"><label>Criar como<select id="onde"><option value="">Categoria principal</option>${[...g].filter(([, l]) => !foraTotal(l[0])).map(([k, l]) => `<option value="${esc(k)}" ${k === G.sel ? 'selected' : ''}>Subcategoria de ${esc(l[0].k)}</option>`).join('')}</select></label>
@@ -92,7 +93,7 @@ function pintaConta() {
       <label>Nome<input id="nomecat" maxlength="40" autocomplete="off" placeholder="nome e final do cartão"></label><p id="errocat" class="alerta" role="alert" hidden></p><button type="button" class="prim" data-criacat>Adicionar</button></div>`);
     return $('#nomecat').focus();
   }
-  const cs = API.contas.filter(c => c.g === G.sel && (c.at || c.id === atual)).sort((a, b) => a.c.localeCompare(b.c));
+  const cs = API.contas.filter(c => c.g === G.sel && (c.at || c.id === atual)).sort(ordConta);
   abreFolha({conta: F.tipo === 'T' ? 'Sai de' : 'Conta', destino: 'Entra em'}[G.conta], `<div class="cols"><div class="c1">${GRUPOS.map(g => `<button type="button" data-grupo="${g}" class="${g === G.sel ? 'on' : ''}"><span>${g}</span><i>›</i></button>`).join('')}</div>
     <div class="c2">${cs.map(c => `<button type="button" data-conta2="${esc(c.id)}" class="${c.id === atual ? 'on' : ''}">${esc(c.c)}</button>`).join('') || '<p>Nenhuma conta neste grupo.</p>'}</div></div>`, '<button type="button" data-novacat>+ Nova</button>');
 }

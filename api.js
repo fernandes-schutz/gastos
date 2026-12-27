@@ -18,6 +18,10 @@ const API = {
 };
 const certo = r => { if (r.error) throw r.error; return r.data; };
 
+/* ordem: 0 em tudo = alfabética; categoria usa milhar (posição) + unidade (subcategoria) */
+const posCat = c => Math.floor((c.o || 0) / 1000);
+const proxOrdem = xs => { const m = Math.max(0, ...xs.map(x => x.o || 0)); return m && m + 1; };
+function ordemNova(cats, t, k, s) { const irmas = cats.filter(c => c.t === t && c.k === k); if (irmas.length) return proxOrdem(irmas); const m = Math.max(0, ...cats.filter(c => c.t === t).map(posCat)); return m && (m + 1) * 1000; }
 const Remoto = {
   async iniciar() {
     this.sb = supabase.createClient(CONFIG.url, CONFIG.chave);
@@ -35,8 +39,8 @@ const Remoto = {
       this.sb.from('categorias').select('*').order('ordem').order('nome').order('sub'), this.sb.from('unidades').select('*').order('ordem').order('nome'), this.sb.from('orcamentos').select('*'), this.sb.from('repeticoes').select('*')])).map(certo);
     if (!casas.length) throw new Error('Este usuário ainda não está ligado a nenhuma casa.');
     this.casa = casas[0].id;
-    this.contas = contas.map(x => ({id: x.id, c: x.nome, g: x.grupo, at: x.ativa}));
-    this.cats = cats.map(x => ({id: x.id, t: x.tipo, k: x.nome, s: x.sub, at: x.ativa}));
+    this.contas = contas.map(x => ({id: x.id, c: x.nome, g: x.grupo, at: x.ativa, o: x.ordem}));
+    this.cats = cats.map(x => ({id: x.id, t: x.tipo, k: x.nome, s: x.sub, at: x.ativa, o: x.ordem}));
     this.unis = unis.map(x => ({id: x.id, u: x.nome, at: x.ativa}));
     this.reps = reps;
     this.orc = orc.filter(x => !x.sub && x.categoria).map(x => ({cat: x.categoria, desde: x.desde.slice(0, 7).replace('-', ''), valor: +x.valor}));
@@ -60,11 +64,15 @@ const Remoto = {
     return r.flatMap(x => this.linhas(x));
   },
   async novaCat(tipo, nome, sub) {
-    const x = certo(await this.sb.from('categorias').insert({casa_id: this.casa, tipo, nome, sub}).select().single()), c = {id: x.id, t: x.tipo, k: x.nome, s: x.sub, at: x.ativa};
+    const x = certo(await this.sb.from('categorias').insert({casa_id: this.casa, tipo, nome, sub, ordem: ordemNova(this.cats, tipo, nome, sub)}).select().single()), c = {id: x.id, t: x.tipo, k: x.nome, s: x.sub, at: x.ativa, o: x.ordem};
     this.cats.push(c); return c;
   },
+  async salvarCats(cs) { certo(await this.sb.from('categorias').upsert(cs.map(c => ({id: c.id, casa_id: this.casa, tipo: c.t, nome: c.k, sub: c.s, ordem: c.o || 0, ativa: c.at})))); this.cats = this.cats.map(c => cs.find(x => x.id === c.id) || c); },
+  async salvarContas(cs) { certo(await this.sb.from('contas').upsert(cs.map(c => ({id: c.id, casa_id: this.casa, nome: c.c, grupo: c.g, ordem: c.o || 0, ativa: c.at})))); this.contas = this.contas.map(c => cs.find(x => x.id === c.id) || c); },
+  async salvarOrc(categoria, desde, valor) { certo(await this.sb.from('orcamentos').upsert({casa_id: this.casa, categoria, sub: '', desde, valor}, {onConflict: 'casa_id,categoria,sub,desde'})); },
+  async renomearOrc(de, para) { certo(await this.sb.from('orcamentos').update({categoria: para}).eq('casa_id', this.casa).eq('categoria', de)); },
   async novaConta(nome, grupo) {
-    const x = certo(await this.sb.from('contas').insert({casa_id: this.casa, nome, grupo}).select().single()), c = {id: x.id, c: x.nome, g: x.grupo, at: x.ativa};
+    const x = certo(await this.sb.from('contas').insert({casa_id: this.casa, nome, grupo, ordem: proxOrdem(this.contas.filter(c => c.g === grupo))}).select().single()), c = {id: x.id, c: x.nome, g: x.grupo, at: x.ativa, o: x.ordem};
     this.contas.push(c); return c;
   },
   async anexar(lancamento_id, blob) {
@@ -83,7 +91,8 @@ const Memoria = {
   },
   async sair() {},
   async ler() {
-    const D = window.DADOS, ch = x => [x.t, x.k, x.s].join('|'), cats = new Map();
+    if (this.leu) return L.map(x => { const c = this.cats.find(c => c.id === x.ki), a = this.contas.find(c => c.id === x.ci); return {...x, k: c ? c.k : x.k, s: c ? c.s : x.s, c: a ? a.c : x.c}; });
+    this.leu = true; const D = window.DADOS, ch = x => [x.t, x.k, x.s].join('|'), cats = new Map();
     this.contas = D.contas.map(x => ({id: x.c, c: x.c, g: x.g, at: true}));
     for (const x of D.lanc) if (x.k !== 'a inserir') cats.set(ch(x), {id: ch(x), t: x.t, k: x.k, s: x.s, at: true});
     for (const k of D.rec) if (![...cats.values()].some(c => c.t === 'R' && c.k === k)) cats.set('R|' + k + '|', {id: 'R|' + k + '|', t: 'R', k, s: '', at: true});
@@ -102,8 +111,12 @@ const Memoria = {
   async salvarRep(r) { this.reps = this.reps.filter(y => y.id !== r.id).concat({...r}); },
   async andarRep(r, u) { Object.assign(r, u); },
   async lancarRep(js) { const r = []; for (const j of js) if (!Object.values(this.tudo).some(x => x.ref === j.ref)) { await this.salvar(j); r.push(...await this.um(j.id)); } return r; },
-  async novaConta(c, g) { const x = {id: c, c, g, at: true}; this.contas.push(x); return x; },
-  async novaCat(t, k, s) { const c = {id: uuid(), t, k, s, at: true}; this.cats.push(c); return c; },
+  async salvarCats(cs) { this.cats = this.cats.map(c => cs.find(x => x.id === c.id) || c); },
+  async salvarContas(cs) { this.contas = this.contas.map(c => cs.find(x => x.id === c.id) || c); },
+  async salvarOrc(cat, desde, valor) { const d = desde.slice(0, 7).replace('-', ''); this.orc = this.orc.filter(o => o.cat !== cat || o.desde !== d).concat({cat, desde: d, valor}); },
+  async renomearOrc(de, para) { this.orc = this.orc.map(o => o.cat === de ? {...o, cat: para} : o); },
+  async novaConta(c, g) { const x = {id: c, c, g, at: true, o: proxOrdem(this.contas.filter(y => y.g === g))}; this.contas.push(x); return x; },
+  async novaCat(t, k, s) { const c = {id: uuid(), t, k, s, at: true, o: ordemNova(this.cats, t, k, s)}; this.cats.push(c); return c; },
   async anexar(id, blob) { (this.fotos[id] ??= []).push({id: uuid(), caminho: URL.createObjectURL(blob) + (blob.type === 'application/pdf' ? '#.pdf' : '')}); },
   async tirar(a) { for (const k in this.fotos) this.fotos[k] = this.fotos[k].filter(x => x.id !== a.id); },
   async urls(fs) { return fs.map(f => f.p.startsWith('blob:') ? f.p : '../../Money Manager/' + f.p.split('/').map(encodeURIComponent).join('/')); }
