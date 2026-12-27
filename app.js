@@ -126,7 +126,7 @@ const T = {
     const a = doMes(E.m, base()), por = grupo(a, x => x.c), col = 'style="grid-template-columns:1fr repeat(2,minmax(82px,120px))"';
     const vs = xs => `<span class="ent">${num(soma(xs,'R'))}</span><span class="sai">${num(soma(xs,'D'))}</span>`;
     if (E.conta) return `<div class="bloco"><button class="par" data-conta="" style="width:100%"><span>‹ Todas as contas</span><b>${esc(E.conta)}</b></button></div>` + porDia(a.filter(x => x.c === E.conta || x.cd === E.conta));
-    return `<p class="sub" style="padding-top:12px">Receita e despesa do mês. Saldos ainda não entram nesta versão.</p>` + ['Contas de banco', 'Dinheiro', 'Cartões de crédito', 'Carteiras', 'Gift cards e pontos'].map(g => {
+    return `<p class="sub" style="padding-top:12px">Receita e despesa do mês. Saldos ainda não entram nesta versão.</p>` + GRUPOS.map(g => {
       const cs = API.contas.filter(x => x.g === g && (x.at || por.has(x.c))).map(x => x.c);
       return `<div class="bloco"><div class="mes gc" ${col}><b>${g}</b>${vs(cs.flatMap(c => por.get(c) || []))}</div>` + cs.map(c =>
         `<button class="mes" ${col.replace('style', por.has(c) ? 'style' : 'data-vazia style')} data-conta="${esc(c)}"><span>${esc(c)}</span>${vs(por.get(c) || [])}</button>`).join('') + '</div>'; }).join('');

@@ -1,7 +1,8 @@
 'use strict';
 /* Folha que sobe na parte de baixo do formulário: calculadora do valor e escolha de categoria. */
 const toque = () => matchMedia('(pointer:coarse)').matches;
-let C = null, G = null; // calculadora aberta {campo, ex, novo} | escolha de categoria {i, sel, nova}
+let C = null, G = null; // calculadora aberta {campo, ex, novo} | escolha de categoria {i, sel, nova} ou de conta {conta: 'conta'|'destino', sel, nova}
+const GRUPOS = ['Contas de banco', 'Dinheiro', 'Cartões de crédito', 'Carteiras', 'Gift cards e pontos']; // os mesmos aceitos pelo banco de dados
 
 function abreFolha(titulo, corpo, mais = '') {
   const f = $('#folha'); f.innerHTML = `<div class="ft"><b>${titulo}</b>${mais}<button type="button" data-ffecha aria-label="Fechar">×</button></div>${corpo}`;
@@ -79,7 +80,36 @@ async function criaCat() {
   try { const c = await API.novaCat(tipo, k, s); if (G === g) escolheCat(c.id); recado('Categoria criada.'); } catch (x) { console.error(x); if (G === g) erra('Não criei. ' + erro(x)); }
 }
 
+/* ---------- conta: primeiro o grupo, depois a conta ---------- */
+function abreConta(n) {
+  fechaFolha(); G = {conta: n, sel: API.contas.find(c => c.id === F[n])?.g || 'Cartões de crédito', nova: false}; // sem conta ainda, já mostra os cartões, os mais usados
+  pintaConta(); $(`[data-abreconta="${n}"]`).scrollIntoView({block: 'start'}); $('#folha .c2 .on')?.scrollIntoView({block: 'nearest'});
+}
+function pintaConta() {
+  const atual = F[G.conta];
+  if (G.nova) {
+    abreFolha('Nova conta', `<div class="nova"><label>Grupo<select id="onde">${GRUPOS.map(g => `<option ${g === G.sel ? 'selected' : ''}>${g}</option>`).join('')}</select></label>
+      <label>Nome<input id="nomecat" maxlength="40" autocomplete="off" placeholder="nome e final do cartão"></label><p id="errocat" class="alerta" role="alert" hidden></p><button type="button" class="prim" data-criacat>Adicionar</button></div>`);
+    return $('#nomecat').focus();
+  }
+  const cs = API.contas.filter(c => c.g === G.sel && (c.at || c.id === atual)).sort((a, b) => a.c.localeCompare(b.c));
+  abreFolha({conta: F.tipo === 'T' ? 'Sai de' : 'Conta', destino: 'Entra em'}[G.conta], `<div class="cols"><div class="c1">${GRUPOS.map(g => `<button type="button" data-grupo="${g}" class="${g === G.sel ? 'on' : ''}"><span>${g}</span><i>›</i></button>`).join('')}</div>
+    <div class="c2">${cs.map(c => `<button type="button" data-conta2="${esc(c.id)}" class="${c.id === atual ? 'on' : ''}">${esc(c.c)}</button>`).join('') || '<p>Nenhuma conta neste grupo.</p>'}</div></div>`, '<button type="button" data-novacat>+ Nova</button>');
+}
+function escolheConta(id) {
+  const n = G.conta, b = $(`[data-abreconta="${n}"]`); F[n] = id; F.mexeu = true; fechaFolha(); b.parentNode.querySelector('input').value = id; b.textContent = rotConta(id);
+  b.setAttribute('aria-label', b.parentNode.querySelector('.rot').textContent + ': ' + rotConta(id)); if ($('#aviso') && !$('#aviso').hidden) aviso('');
+}
+async function criaConta() {
+  const b = $('[data-criacat]'), e = $('#errocat'), nome = $('#nomecat').value.trim().replace(/\s+/g, ' '), g = G;
+  const erra = t => { e.textContent = t; e.hidden = false; b.disabled = false; };
+  if (!nome) return erra('Escreva o nome.'); if (b.disabled) return; b.disabled = true;
+  if (API.contas.some(c => liso(c.c) === liso(nome))) return erra('Já existe com esse nome.');
+  try { const c = await API.novaConta(nome, $('#onde').value); if (G === g) escolheConta(c.id); recado('Conta criada.'); } catch (x) { console.error(x); if (G === g) erra('Não criei. ' + erro(x)); }
+}
+
 /* ---------- toques ---------- */
+const pinta = () => G.conta ? pintaConta() : pintaCat();
 $('#ficha').addEventListener('pointerdown', ev => { // tocar fora da folha: a calculadora passa o valor; a categoria só fecha
   if ((!C && !G) || ev.target.closest('#folha')) return; if (C) { if (C.campo.closest('.val').contains(ev.target)) return; calcFeito(); } else fechaFolha();
 });
@@ -87,17 +117,20 @@ $('#ficha').addEventListener('click', ev => {
   const t = ev.target, b = t.closest('button'), d = b?.dataset || {}; if (!F) return;
   if (t.matches('.val input') && toque()) return abreCalc(t);
   if ('calc' in d) return abreCalc(b.parentNode.querySelector('input'));
+  if (d.abreconta) { guarda(); return abreConta(d.abreconta); }
   if (d.abrecat) { guarda(); return abreCat(+d.abrecat); }
-  if ('ffecha' in d) { if (G?.nova) { G.nova = false; return pintaCat(); } return C ? calcFeito() : fechaFolha(); }
+  if ('ffecha' in d) { if (G?.nova) { G.nova = false; return pinta(); } return C ? calcFeito() : fechaFolha(); }
   if (d.tecla) return tecla(d.tecla);
-  if ('novacat' in d) { G.nova = true; return pintaCat(); }
-  if ('criacat' in d) return criaCat();
+  if ('novacat' in d) { G.nova = true; return pinta(); }
+  if ('criacat' in d) return G.conta ? criaConta() : criaCat();
+  if (d.grupo) { G.sel = d.grupo; return pintaConta(); }
+  if (d.conta2) return escolheConta(d.conta2);
   if ('cat2' in d) return escolheCat(d.cat2);
   if (d.cat1) { const l = API.cats.filter(c => c.at && valeCat(c) && chaveCat(c) === d.cat1); if (l.length === 1 && !l[0].s) return escolheCat(l[0].id); G.sel = d.cat1; pintaCat(); }
 });
 $('#ficha').addEventListener('focusin', ev => { if (F && toque() && ev.target.matches('.val input')) abreCalc(ev.target); });
 $('#ficha').addEventListener('keydown', ev => {
-  if (ev.target.id === 'nomecat' && ev.key === 'Enter') { ev.preventDefault(); return criaCat(); }
+  if (ev.target.id === 'nomecat' && ev.key === 'Enter') { ev.preventDefault(); return G.conta ? criaConta() : criaCat(); }
   if (!C) return; const k = {Enter: 'Feito', Backspace: '⌫', '*': '×', '/': '÷', '.': ',', Delete: 'AC'}[ev.key] || ev.key;
   if (TECLAS.includes(k)) { ev.preventDefault(); tecla(k); }
 });

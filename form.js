@@ -13,8 +13,8 @@ const MISTAS = /walmart|target|t\.?j\.? ?maxx|dollar ?tree|marshalls|ross|amazon
 
 const nomeCat = c => c.k + (c.s ? ' › ' + c.s : '');
 const rotCat = id => { const c = API.cats.find(x => x.id === id); return c ? nomeCat(c) : 'a inserir'; };
-const opContas = (sel, vazio) => (vazio ? `<option value="">${vazio}</option>` : '') + [...grupo(API.contas.filter(c => c.at || c.id === sel), c => c.g)].map(([g, cs]) =>
-  `<optgroup label="${esc(g)}">${cs.map(c => `<option value="${esc(c.id)}" ${c.id === sel ? 'selected' : ''}>${esc(c.c)}</option>`).join('')}</optgroup>`).join('');
+const rotConta = id => API.contas.find(c => c.id === id)?.c || 'Escolha';
+const campoConta = (n, rot) => `<div class="ccat"><span class="rot">${rot}</span><input type="hidden" name="${n}" value="${esc(F[n])}"><button type="button" class="campo" data-abreconta="${n}" aria-label="${rot}: ${esc(rotConta(F[n]))}">${esc(rotConta(F[n]))}</button></div>`;
 
 // no celular o campo abre a calculadora do app (inputmode none segura o teclado do aparelho); no computador, digita-se ou clica-se no ícone
 const campoValor = (n, v, c = '') => `<div class="val"><label>Valor<input name="${n}" class="${c}" inputmode="${toque() ? 'none' : 'decimal'}" autocomplete="off" value="${esc(v)}" placeholder="0,00"></label><button type="button" data-calc aria-label="Calculadora"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="4.5" y="2.5" width="15" height="19" rx="2.5"/><path d="M8 7h8M8.2 12h.01M12 12h.01M15.8 12h.01M8.2 16.5h.01M12 16.5h.01M15.8 16.5h.01"/></svg></button></div>`;
@@ -35,8 +35,8 @@ function pintaForm() {
     ${campoValor('valor', F.valor, 'gd')}
     ${F.tipo === 'D' ? '<p id="neg" class="sub nx" hidden>Estorno. Use o dia e a categoria da compra original.</p>' : ''}
     <div class="cl"><label>${F.tipo === 'R' ? 'Origem' : 'Estabelecimento'}<input name="loja" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="sug" value="${esc(F.loja)}" ${T ? 'placeholder="opcional"' : ''}></label><div id="sug" role="listbox" hidden></div></div>
-    <label>${T ? 'Sai de' : 'Conta'}<select name="conta">${opContas(F.conta, 'Escolha')}</select></label>
-    ${T ? `<label>Entra em<select name="destino">${opContas(F.destino, 'Escolha')}</select></label>` : ''}
+    ${campoConta('conta', T ? 'Sai de' : 'Conta')}
+    ${T ? `${campoConta('destino', 'Entra em')}` : ''}
     <label>Dia e hora<input name="quando" type="datetime-local" value="${esc(F.quando)}"></label>
     ${T ? `<label>Nota<input name="notaT" value="${esc(F.partes[0].n)}" placeholder="opcional"></label>` : `<label class="cx"><input type="checkbox" name="rateio" ${F.rateio ? 'checked' : ''}>${F.tipo === 'D' ? 'Despesa com rateio?' : 'Com rateio?'}</label>
     <div id="partes">${F.partes.map(bloco).join('')}</div>${F.rateio ? `<button type="button" class="mais" data-maisp>+ outra categoria</button><p id="falta" class="sub nx"></p>` : ''}`}
@@ -62,7 +62,7 @@ function falta() {
   const n = $('#neg'); if (n) n.hidden = !(cent(F.valor) < 0);
   const e = $('#falta'); if (!e) return; const t = textoFalta(); e.textContent = t ? t[0].toUpperCase() + t.slice(1) : 'Fecha com o valor.'; e.className = 'sub nx' + (t ? ' alerta' : '');
 }
-function aviso(t, campo) { const a = $('#aviso'); a.textContent = t; a.hidden = !t; if (campo) $('#form').elements[campo]?.focus(); if (t) a.scrollIntoView({block: 'nearest'}); }
+function aviso(t, campo) { const a = $('#aviso'); a.textContent = t; a.hidden = !t; if (campo) ($(`#form [data-abreconta="${campo}"]`) || $('#form').elements[campo])?.focus(); if (t) a.scrollIntoView({block: 'nearest'}); }
 
 /* lista própria de estabelecimentos: a do navegador não abre em todo aparelho */
 const liso = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
