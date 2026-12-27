@@ -1,0 +1,94 @@
+'use strict';
+/* Conversa com o banco. Sem CONFIG.url, usa os dados locais em memória (nada é gravado). */
+const LOCAL = !CONFIG.url;
+const CAMPOS = 'id,valor,estabelecimento,conta_id,conta_destino_id,quando,data_banco,partes(id,ordem,valor,tipo,categoria_id,nota,natureza,unidade_id,dedutivel,conferir),anexos(id,caminho)';
+const uuid = () => crypto.randomUUID ? crypto.randomUUID() : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (+c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> +c / 4).toString(16));
+
+const API = {
+  casa: null, contas: [], cats: [], unis: [], orc: [],
+  /* lançamento do banco -> uma linha por parte, no formato das telas */
+  linhas(r) {
+    const nome = (l, id) => l.find(x => x.id === id), q = r.quando.slice(0, 16).split(/[T ]/), ps = [...r.partes].sort((a, b) => a.ordem - b.ordem);
+    return ps.map(p => { const k = nome(this.cats, p.categoria_id);
+      return {g: r.id, d: q[0], h: q[1], db: r.data_banco, c: nome(this.contas, r.conta_id)?.c || '?', ci: r.conta_id, cd: nome(this.contas, r.conta_destino_id)?.c || '', cdi: r.conta_destino_id,
+        l: r.estabelecimento, n: p.nota, v: +p.valor, t: p.tipo, k: k ? k.k : p.tipo === 'T' ? 'Transferência' : 'a inserir', s: k ? k.s : '', ki: p.categoria_id,
+        u: nome(this.unis, p.unidade_id)?.u || '', ui: p.unidade_id, b: +(p.natureza === 'B'), du: +p.dedutivel, q: +p.conferir, x: +r.valor, f: r.anexos.map(a => ({id: a.id, p: a.caminho}))}; });
+  }
+};
+const certo = r => { if (r.error) throw r.error; return r.data; };
+
+const Remoto = {
+  async iniciar() {
+    this.sb = supabase.createClient(CONFIG.url, CONFIG.chave);
+    return !!certo(await this.sb.auth.getSession()).session;
+  },
+  async entrar(email, password) { certo(await this.sb.auth.signInWithPassword({email, password})); },
+  async sair() { await this.sb.auth.signOut(); },
+  async paginas(tabela, campos, f = q => q) { // o banco devolve no máximo 1000 por vez
+    const p = async i => { const r = await f(this.sb.from(tabela).select(campos, {count: 'exact'})).order('id').range(i, i + 999); certo(r); return r; };
+    const um = await p(0), resto = []; for (let i = 1000; i < um.count; i += 1000) resto.push(p(i));
+    return um.data.concat(...(await Promise.all(resto)).map(r => r.data));
+  },
+  async listas() {
+    const [casas, contas, cats, unis, orc] = (await Promise.all([this.sb.from('casas').select('id').limit(1), this.sb.from('contas').select('*').order('ordem').order('nome'),
+      this.sb.from('categorias').select('*').order('ordem').order('nome').order('sub'), this.sb.from('unidades').select('*').order('ordem').order('nome'), this.sb.from('orcamentos').select('*')])).map(certo);
+    if (!casas.length) throw new Error('Este usuário ainda não está ligado a nenhuma casa.');
+    this.casa = casas[0].id;
+    this.contas = contas.map(x => ({id: x.id, c: x.nome, g: x.grupo, at: x.ativa}));
+    this.cats = cats.map(x => ({id: x.id, t: x.tipo, k: x.nome, s: x.sub, at: x.ativa}));
+    this.unis = unis.map(x => ({id: x.id, u: x.nome, at: x.ativa}));
+    this.orc = orc.filter(x => !x.sub && x.categoria).map(x => ({cat: x.categoria, desde: x.desde.slice(0, 7).replace('-', ''), valor: +x.valor}));
+  },
+  async ler() { await this.listas(); return (await this.paginas('lancamentos', CAMPOS, q => q.is('apagado_em', null))).flatMap(r => this.linhas(r)); },
+  async um(id) { return this.linhas(certo(await this.sb.from('lancamentos').select(CAMPOS).eq('id', id).single())); },
+  async salvar(j) { return certo(await this.sb.rpc('salvar_lancamento', {j: {...j, casa_id: this.casa}})); },
+  async apagar(id, sim = true) {
+    if (!certo(await this.sb.from('lancamentos').update({apagado_em: sim ? new Date().toISOString() : null}).eq('id', id).select('id')).length) throw new Error('Lançamento não encontrado.');
+  },
+  async anexar(lancamento_id, blob) {
+    const caminho = `${this.casa}/${uuid()}.${blob.type === 'application/pdf' ? 'pdf' : 'jpg'}`;
+    certo(await this.sb.storage.from('recibos').upload(caminho, blob, {contentType: blob.type}));
+    certo(await this.sb.from('anexos').insert({casa_id: this.casa, lancamento_id, caminho}));
+  },
+  async tirar(a) { certo(await this.sb.from('anexos').delete().eq('id', a.id)); },
+  async urls(fs) { return fs.length ? certo(await this.sb.storage.from('recibos').createSignedUrls(fs.map(f => f.p), 3600)).map(x => x.signedUrl) : []; }
+};
+
+const Memoria = {
+  async iniciar() {
+    await new Promise((ok, no) => { const s = document.createElement('script'); s.src = '../carga/dados.js'; s.onload = ok; s.onerror = () => no(new Error('Não achei os dados locais.')); document.head.append(s); });
+    return true;
+  },
+  async sair() {},
+  async ler() {
+    const D = window.DADOS, ch = x => [x.t, x.k, x.s].join('|'), cats = new Map();
+    this.contas = D.contas.map(x => ({id: x.c, c: x.c, g: x.g, at: true}));
+    for (const x of D.lanc) if (x.k !== 'a inserir') cats.set(ch(x), {id: ch(x), t: x.t, k: x.k, s: x.s, at: true});
+    for (const k of D.rec) if (![...cats.values()].some(c => c.t === 'R' && c.k === k)) cats.set('R|' + k + '|', {id: 'R|' + k + '|', t: 'R', k, s: '', at: true});
+    this.cats = [...cats.values()].sort((a, b) => (a.k + a.s).localeCompare(b.k + b.s));
+    this.unis = [...new Set(D.lanc.map(x => x.u).filter(Boolean))].sort().map(u => ({id: u, u, at: true}));
+    this.orc = D.orc;
+    return D.lanc.map(x => ({...x, g: x.g === null ? 'i' + x.i : 'g' + x.g, ci: x.c, cd: '', ki: x.k === 'a inserir' ? null : ch(x), ui: x.u || null, du: 0, f: x.f.map(p => ({id: p, p}))}));
+  },
+  tudo: {}, fotos: {},
+  async um(id) { return this.linhas({...this.tudo[id], anexos: this.fotos[id] || []}); },
+  async salvar(j) {
+    if (Math.round(j.partes.reduce((s, p) => s + p.valor, 0) * 100) !== Math.round(j.valor * 100)) throw new Error('As partes não somam o valor');
+    this.tudo[j.id] = {...j, partes: j.partes.map((p, ordem) => ({...p, ordem}))}; this.fotos[j.id] ??= (L.find(x => x.g === j.id)?.f || []).map(a => ({id: a.id, caminho: a.p})); return j.id;
+  },
+  async apagar() {},
+  async anexar(id, blob) { (this.fotos[id] ??= []).push({id: uuid(), caminho: URL.createObjectURL(blob) + (blob.type === 'application/pdf' ? '#.pdf' : '')}); },
+  async tirar(a) { for (const k in this.fotos) this.fotos[k] = this.fotos[k].filter(x => x.id !== a.id); },
+  async urls(fs) { return fs.map(f => f.p.startsWith('blob:') ? f.p : '../../Money Manager/' + f.p.split('/').map(encodeURIComponent).join('/')); }
+};
+Object.assign(API, LOCAL ? Memoria : Remoto);
+
+/* foto -> JPEG de até 1600 px; PDF vai como está */
+async function comprimir(arq) {
+  if (arq.type === 'application/pdf' || /\.pdf$/i.test(arq.name || '')) { if (arq.size > 10485760) throw new Error('PDF maior que 10 MB.'); return new Blob([arq], {type: 'application/pdf'}); }
+  const im = await createImageBitmap(arq, {imageOrientation: 'from-image'}).catch(() => { throw new Error('Não consegui abrir esta imagem.'); });
+  const longo = im.height > 2.2 * im.width, e = Math.min(1, longo ? 1000 / im.width : 1600 / Math.max(im.width, im.height), 6000 / im.height); // recibo comprido: limita a largura, para dar para ler
+  const c = Object.assign(document.createElement('canvas'), {width: Math.round(im.width * e), height: Math.round(im.height * e)}), g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
+  return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('Não consegui comprimir a foto.')), 'image/jpeg', .8));
+}

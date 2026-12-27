@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Gastos</title>
+<meta name="theme-color" content="#191919">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-192.png">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body class="fora">
+<form id="login" hidden>
+  <h1>Gastos</h1>
+  <label>E-mail<input name="email" type="email" autocomplete="username" required></label>
+  <label>Senha<input name="senha" type="password" autocomplete="current-password" required></label>
+  <p id="errologin" class="alerta" role="alert" hidden></p>
+  <button class="prim">Entrar</button>
+</form>
+<nav id="nav" aria-label="Seções"></nav>
+<main>
+  <p id="local" hidden>Modo teste: nada do que você lançar aqui fica gravado.</p>
+  <header>
+    <div class="linha1">
+      <button id="ant" aria-label="Anterior">‹</button><h1 id="periodo"></h1><button id="prox" aria-label="Próximo">›</button>
+      <span class="esp"></span>
+      <select id="filtro" aria-label="Natureza e unidade"></select>
+      <input id="busca" type="search" placeholder="Buscar" aria-label="Buscar">
+      <button id="sair" aria-label="Sair da conta" title="Sair"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4H6v16h8M10 12h10M17 8l4 4-4 4"/></svg></button>
+    </div>
+    <div id="abas" role="tablist"></div>
+    <div id="resumo"></div>
+  </header>
+  <section id="tela"></section>
+</main>
+<button id="novo" aria-label="Novo lançamento">+</button>
+<div id="recado" role="status" hidden></div>
+<div id="fundo" hidden></div>
+<aside id="ficha" hidden role="dialog" aria-label="Detalhe do lançamento"></aside>
+<div id="dica" hidden></div>
+<script src="config.js"></script>
+<script src="supabase.js"></script>
+<script src="api.js"></script>
+<script src="app.js"></script>
+<script src="form.js"></script>
+</body>
+</html>
