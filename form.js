@@ -30,18 +30,18 @@ function bloco(p, i) {
 }
 function pintaForm() {
   const T = F.tipo === 'T';
-  $('#ficha').innerHTML = `<form id="form" novalidate autocomplete="off"><button type="button" class="x" data-fecha aria-label="Fechar">×</button><h1 class="tp">${F.novo ? 'Novo lançamento' : 'Editar lançamento'}</h1>
+  $('#ficha').innerHTML = `<form id="form" novalidate autocomplete="off"><button type="button" class="x" data-fecha aria-label="Fechar">×</button><h1 class="tp">${F.modoRep ? (F.modoRep.unidade ? 'Editar repetição' : 'Nova repetição') : F.novo ? 'Novo lançamento' : 'Editar lançamento'}</h1>
     <div class="tres tipo">${[['D','Despesa'],['R','Receita'],['T','Transferência']].map(([k, n]) => `<button type="button" data-ftipo="${k}" aria-pressed="${F.tipo === k}">${n}</button>`).join('')}</div>
     ${campoValor('valor', F.valor, 'gd')}
     ${F.tipo === 'D' ? '<p id="neg" class="sub nx" hidden>Estorno. Use o dia e a categoria da compra original.</p>' : ''}
     <div class="cl"><label>${F.tipo === 'R' ? 'Origem' : 'Estabelecimento'}<input name="loja" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="sug" value="${esc(F.loja)}" ${T ? 'placeholder="opcional"' : ''}></label><div id="sug" role="listbox" hidden></div></div>
     ${campoConta('conta', T ? 'Sai de' : 'Conta')}
     ${T ? `${campoConta('destino', 'Entra em')}` : ''}
-    <label>Dia e hora<input name="quando" type="datetime-local" value="${esc(F.quando)}"></label>
+    <div class="dq"><label>${F.modoRep ? 'Próxima data e hora' : 'Dia e hora'}<input name="quando" type="datetime-local" value="${esc(F.quando)}"></label>${botaoRep()}</div>
     ${T ? `<label>Nota<input name="notaT" value="${esc(F.partes[0].n)}" placeholder="opcional"></label>` : `<label class="cx"><input type="checkbox" name="rateio" ${F.rateio ? 'checked' : ''}>${F.tipo === 'D' ? 'Despesa com rateio?' : 'Com rateio?'}</label>
     <div id="partes">${F.partes.map(bloco).join('')}</div>${F.rateio ? `<button type="button" class="mais" data-maisp>+ outra categoria</button><p id="falta" class="sub nx"></p>` : ''}`}
     <div class="fotos">${F.anexos.map((a, i) => `<span>${/\.pdf$/i.test(a.p) ? 'PDF' : 'Foto'} ${i + 1}<button type="button" data-tiraa="${i}" aria-label="Tirar recibo ${i + 1}">×</button></span>`).join('')}${F.novas.map((b, i) => `<span>${b.type === 'application/pdf' ? 'PDF novo' : `<img alt="Recibo novo" src="${b.u ??= URL.createObjectURL(b)}">`}<button type="button" data-tiran="${i}" aria-label="Tirar recibo novo">×</button></span>`).join('')}</div>
-    <p class="rot">Recibo</p><div class="tres rec"><label class="cam">Câmera<input type="file" name="foto" accept="image/*" capture="environment" hidden></label><label>Galeria<input type="file" name="foto" accept="image/*" multiple hidden></label><label>PDF<input type="file" name="foto" accept="application/pdf" multiple hidden></label></div>
+    ${F.modoRep ? '' : `<p class="rot">Recibo</p><div class="tres rec"><label class="cam">Câmera<input type="file" name="foto" accept="image/*" capture="environment" hidden></label><label>Galeria<input type="file" name="foto" accept="image/*" multiple hidden></label><label>PDF<input type="file" name="foto" accept="application/pdf" multiple hidden></label></div>`}
     <p id="aviso" role="alert" hidden></p>
     <div class="pe2"><button type="submit" class="prim">Salvar</button></div></form><div id="folha" hidden></div>`;
   C = G = null; $('#ficha').classList.remove('comfolha');
@@ -89,7 +89,9 @@ function deLanc(ps, copia) {
   const sn = t === 'R' ? -1 : 1;
   F = {id: copia ? uuid() : x.g, novo: !!copia, tipo: t, valor: semSep(tot * sn), loja: x.l, conta: x.ci, destino: x.cdi || '', quando: copia ? agora() : `${x.d}T${x.h}`, rateio: ps.length > 1,
     partes: ps.map(y => ({v: semSep(Math.round(y.v * 100) * sn), k: y.ki || '', n: y.n, u: y.ui || '', du: !!y.du, q: !copia && !!y.q, tinhaQ: !copia && !!y.q})), anexos: copia ? [] : [...x.f], novas: [], tirar: [], tocou: {cat: 1}, mexeu: false, antigaT: !copia && t === 'T' && !x.cdi};
+  if (!copia) ligaRep(x);
   pintaForm(); painel(); $('#ficha').scrollTop = 0;
+  if (F.rep) { guarda(); const j = montar(); F.modeloAntes = j ? JSON.stringify(modeloDe(j)) : ''; aviso(''); $('#ficha').scrollTop = 0; }
 }
 function montar() { // valida e devolve o que vai para o banco, ou null com aviso
   const v = cent(F.valor), T = F.tipo === 'T', sn = F.tipo === 'R' ? -1 : 1;
@@ -113,22 +115,26 @@ function montar() { // valida e devolve o que vai para o banco, ou null com avis
 async function salvarForm() {
   if (F.gravando) return; const f0 = F; if (f0.espera) { const ok = await f0.espera; f0.espera = null; if (!ok || F !== f0) return; } // foto ainda comprimindo
   guarda(); aviso(''); const j = montar(); if (!j || F.gravando) return;
+  if (F.modoRep && j.quando.slice(0, 10) < hojeJa()) return aviso('A próxima data já passou.', 'quando');
+  if (!F.modoRep && !alcanceOk(j)) return;
   const f = F, b = $('#form .prim'); f.gravando = true; b.disabled = true; b.textContent = 'Salvando…';
   let gravou = false;
   try {
-    await API.salvar(j); gravou = true; f.novo = false;
+    if (f.modoRep) return await salvaModoRep(f, j);
+    await API.salvar(j); gravou = 'o recibo não subiu'; f.novo = false;
     while (f.novas.length) { await API.anexar(j.id, f.novas[0]); f.novas.shift(); }
     while (f.tirar.length) { await API.tirar(f.tirar[0]); f.tirar.shift(); }
+    gravou = 'a repetição não'; await salvaRepDoLanc(f, j); f.rep = null; f.repAntes = f.repete;
     troca(j.id, await API.um(j.id)); f.mexeu = false; E.m = +j.quando.slice(5, 7); ANO = j.quando.slice(0, 4); fecha(); desenha(); recado('Salvo.');
   } catch (e) {
     f.gravando = false; b.disabled = false; b.textContent = 'Salvar'; console.error(e);
-    aviso((gravou ? 'O lançamento foi salvo, mas o recibo não subiu. ' : 'Não salvei. ') + erro(e) + ' Toque em Salvar para tentar de novo.');
+    aviso((gravou ? `O lançamento foi salvo, mas ${gravou}. ` : 'Não salvei. ') + erro(e) + ' Toque em Salvar para tentar de novo.');
   }
 }
 async function apagarLanc(ps) {
   const id = ps[0].g; if (!confirm(`Apagar ${ps[0].l} de $${num(Math.abs(total(ps)))}?`)) return;
   try { await API.apagar(id); troca(id, []); fecha(); desenha();
-    recado('Apagado.', 'Desfazer', async () => { try { await API.apagar(id, false); troca(id, ps); desenha(); recado('Voltou.'); } catch (e) { recado('Não consegui desfazer. ' + erro(e)); } });
+    recado(repDe(ps[0])?.r.ativa ? 'Apagado. A repetição continua.' : 'Apagado.', 'Desfazer', async () => { try { await API.apagar(id, false); troca(id, ps); desenha(); recado('Voltou.'); } catch (e) { recado('Não consegui desfazer. ' + erro(e)); } });
   } catch (e) { recado('Não apaguei. ' + erro(e)); }
 }
 
