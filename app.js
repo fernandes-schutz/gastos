@@ -226,10 +226,12 @@ async function entrou() {
   $('#login').hidden = true; document.body.classList.remove('fora'); $('#tela').innerHTML = '<p class="vz">Carregando…</p>';
   try { await carregar(); } catch (e) { console.error(e); $('#tela').innerHTML = `<p class="vz">Não consegui carregar. ${esc(erro(e))}</p><p class="vz"><button class="prim" id="denovo">Tentar de novo</button></p>`; $('#denovo').onclick = entrou; }
 }
+const verSenha = sim => { $('#login').elements.senha.type = sim ? 'text' : 'password'; $('#ver').textContent = sim ? 'Ocultar' : 'Mostrar'; $('#ver').setAttribute('aria-pressed', sim); };
+$('#ver').addEventListener('click', () => verSenha($('#login').elements.senha.type === 'password'));
 $('#login').addEventListener('submit', async ev => {
-  ev.preventDefault(); const f = ev.target, b = f.querySelector('button'), a = $('#errologin'); a.hidden = true; b.disabled = true;
+  ev.preventDefault(); const f = ev.target, b = f.querySelector('.prim'), a = $('#errologin'), via = f.elements.senha.type === 'text'; verSenha(false); a.hidden = true; b.disabled = true;
   try { await API.entrar(f.elements.email.value.trim(), f.elements.senha.value); f.reset(); await entrou(); }
-  catch (e) { a.textContent = /invalid login/i.test(e.message) ? 'E-mail ou senha incorretos.' : erro(e); a.hidden = false; }
+  catch (e) { a.textContent = /invalid login/i.test(e.message) ? 'E-mail ou senha incorretos.' : erro(e); a.hidden = false; verSenha(via); }
   b.disabled = false;
 });
 document.addEventListener('visibilitychange', () => { // voltou ao app depois de um tempo: busca o que mudou em outro aparelho

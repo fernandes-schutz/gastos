@@ -105,3 +105,4 @@ select,input{background:var(--pag);border:1px solid var(--linha);border-radius:8
 .val{display:flex;gap:8px;align-items:flex-end}.val label{flex:1;min-width:0}.val button{flex:none;width:48px;height:44px;margin-bottom:12px;border:1px solid var(--linha);border-radius:8px;font-size:20px;text-align:center}
 .cl{position:relative}#sug{position:absolute;left:0;right:0;top:calc(100% - 8px);z-index:3;max-height:264px;overflow:auto;background:var(--sup);border:1px solid var(--linha);border-radius:8px;box-shadow:0 6px 18px #0006}
 #sug button{display:block;width:100%;padding:11px 12px;font-size:16px;text-align:left}#sug button:hover,#sug button[aria-selected=true]{background:var(--linha)}
+.sen{position:relative}#login .sen input{padding-right:88px}#ver{position:absolute;right:0;bottom:0;height:44px;padding:0 14px;color:var(--ent);font-size:15px}
