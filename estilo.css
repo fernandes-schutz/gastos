@@ -89,7 +89,6 @@ select,input{background:var(--pag);border:1px solid var(--linha);border-radius:8
 .prim{background:var(--marca);color:#1b0a08;font-weight:600;border-radius:10px;padding:11px 18px;text-align:center}.prim:disabled{opacity:.55}
 .alerta{color:var(--sai)}.nx{padding:0 0 12px}.nx.alerta{color:var(--sai)}
 #aviso{border:1px solid var(--sai);color:var(--sai);border-radius:8px;padding:10px 12px;margin:0 0 12px}
-#form .tipo{display:flex;margin:0 0 14px}#form .tipo button{flex:1;padding:10px 4px;text-align:center}
 .pt2{border:1px solid var(--linha);border-radius:10px;margin:0 0 12px;padding:12px 12px 0;position:relative;min-width:0}.pt2 legend{color:var(--tx2);font-size:13px;padding:0 6px}
 .tira{position:absolute;right:4px;top:-4px;width:36px;height:32px;font-size:22px;text-align:center;color:var(--tx2);z-index:1}
 #form .mais,.mais{display:inline-flex;align-items:center;color:var(--ent);font-size:15px;padding:8px 0;margin:0 0 4px;cursor:pointer}
@@ -106,3 +105,12 @@ select,input{background:var(--pag);border:1px solid var(--linha);border-radius:8
 .cl{position:relative}#sug{position:absolute;left:0;right:0;top:calc(100% - 8px);z-index:3;max-height:264px;overflow:auto;background:var(--sup);border:1px solid var(--linha);border-radius:8px;box-shadow:0 6px 18px #0006}
 #sug button{display:block;width:100%;padding:11px 12px;font-size:16px;text-align:left}#sug button:hover,#sug button[aria-selected=true]{background:var(--linha)}
 .sen{position:relative}#login .sen input{padding-right:88px}#ver{position:absolute;right:0;bottom:0;height:44px;padding:0 14px;color:var(--ent);font-size:15px}
+/* três botões iguais: dividem a largura disponível em qualquer tela */
+#ficha h1.tp{text-align:left;font-size:23px;font-weight:700;line-height:40px;margin:0 0 12px}.tD{color:var(--sai)}.tR{color:var(--ent)}
+.tres{display:flex;gap:8px;margin:0 0 14px;clear:both}
+.tres>*,#form .tres label{flex:1 1 0;min-width:0;min-height:44px;margin:0;padding:6px 4px;display:flex;align-items:center;justify-content:center;text-align:center;border:1px solid var(--linha);border-radius:10px;background:var(--trilho);color:var(--tx);font-size:clamp(13px,3.9vw,15px);font-weight:600;cursor:pointer}
+.tres>.prim{background:var(--marca);border-color:var(--marca);color:#1b0a08}.tres>.sai{color:var(--sai);border-color:var(--sai);background:none}
+.tipo button[aria-pressed=false]{color:var(--tx2);background:none}.tipo button[aria-pressed=true]{background:var(--tx);border-color:var(--tx);color:var(--sup)}
+.tipo [data-ftipo=D][aria-pressed=true]{background:var(--sai);border-color:var(--sai);color:#1b0a08}.tipo [data-ftipo=R][aria-pressed=true]{background:var(--ent);border-color:var(--ent);color:#06121f}
+.rot{margin:0 0 4px;color:var(--tx2);font-size:13.5px}
+@media (hover:hover) and (pointer:fine){#form .tres .cam{display:none}}

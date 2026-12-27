@@ -161,10 +161,10 @@ function abre(i) {
   // ordem da entrada manual; o rateio só repete o bloco Categoria + Nota + Natureza
   const par = y => `<dl class="ct">${dt('Categoria', `<span>${cat(y)}</span>${so ? '' : `<span>${num(val(y))}</span>`}`)}${dt('Nota', esc(y.n) || neu)}${dt('Natureza', y.t === 'T' ? neu : nat(y))}</dl>`;
   F = null; aberta = ps;
-  $('#ficha').innerHTML = `<button class="x" data-fecha aria-label="Fechar">×</button><p class="neu tp">${desp ? 'Despesa' : nome[ts[0]]}</p>
-    <dl>${dt('Valor', `<b class="gd">$ ${num(total(ps))}</b>`)}${dt('Estabelecimento', `<h2>${esc(x.l)}</h2>`)}${dt('Conta', esc(x.c) + (x.cd ? ' → ' + esc(x.cd) : ''))}${dt('Dia e hora', `${x.d.slice(8)}/${x.d.slice(5,7)}/${x.d.slice(0,4)} (${SEM[new Date(x.d + 'T12:00').getDay()]})${x.h ? ' ' + x.h : ''}`)}${dt(desp ? 'Despesa com rateio?' : 'Com rateio?', `<input type="checkbox" disabled ${so ? '' : 'checked'} aria-label="Com rateio">`)}</dl>
+  $('#ficha').innerHTML = `<button class="x" data-fecha aria-label="Fechar">×</button><h1 class="tp t${desp ? 'D' : ts[0]}">${desp ? 'Despesa' : nome[ts[0]]}</h1>
+    <dl>${dt('Valor', `<b class="gd">$ ${num(total(ps))}</b>`)}${dt('Estabelecimento', `<h2>${esc(x.l)}</h2>`)}${dt('Conta', esc(x.c) + (x.cd ? ' → ' + esc(x.cd) : ''))}${dt('Dia e hora', `${x.d.slice(8)}/${x.d.slice(5,7)}/${x.d.slice(0,4)} (${SEM[new Date(x.d + 'T12:00').getDay()]})${x.h ? ' ' + x.h : ''}`)}${so ? '' : dt('Rateio', ps.length + ' partes')}</dl>
     ${ps.map(par).join('')}
-    <div class="pe2"><button class="prim" data-editar>Editar</button><button data-copiar>Copiar</button><button class="sai" data-apagar>Apagar</button></div><div id="rec">${x.f.length ? '<p class="neu">Abrindo recibo…</p>' : ''}</div>`;
+    <div class="tres"><button class="prim" data-editar>Editar</button><button data-copiar>Copiar</button><button class="sai" data-apagar>Apagar</button></div><div id="rec">${x.f.length ? '<p class="neu">Abrindo recibo…</p>' : ''}</div>`;
   if ($('#ficha').hidden) voltar = i;
   painel(); $('#ficha').scrollTop = 0; $('#ficha .x').focus();
   API.urls(x.f).then(us => { if (aberta === ps && $('#rec')) $('#rec').innerHTML = us.map((u, n) => /\.pdf$/i.test(x.f[n].p) ? `<a class="pdf" href="${esc(u)}" target="_blank" rel="noopener">Abrir recibo (PDF)</a>` : `<img alt="Recibo" src="${esc(u)}">`).join(''); })

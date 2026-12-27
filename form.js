@@ -34,8 +34,8 @@ function bloco(p, i) {
 }
 function pintaForm() {
   const T = F.tipo === 'T';
-  $('#ficha').innerHTML = `<form id="form" novalidate autocomplete="off"><button type="button" class="x" data-fecha aria-label="Fechar">×</button><p class="neu tp">${F.novo ? 'Novo lançamento' : 'Editar lançamento'}</p>
-    <div class="seg tipo">${[['D','Despesa'],['R','Receita'],['T','Transferência']].map(([k, n]) => `<button type="button" data-ftipo="${k}" aria-pressed="${F.tipo === k}">${n}</button>`).join('')}</div>
+  $('#ficha').innerHTML = `<form id="form" novalidate autocomplete="off"><button type="button" class="x" data-fecha aria-label="Fechar">×</button><h1 class="tp">${F.novo ? 'Novo lançamento' : 'Editar lançamento'}</h1>
+    <div class="tres tipo">${[['D','Despesa'],['R','Receita'],['T','Transferência']].map(([k, n]) => `<button type="button" data-ftipo="${k}" aria-pressed="${F.tipo === k}">${n}</button>`).join('')}</div>
     ${campoValor('valor', F.valor, 'gd')}
     ${F.tipo === 'D' ? '<p id="neg" class="sub nx" hidden>Estorno. Use o dia e a categoria da compra original.</p>' : ''}
     <div class="cl"><label>${F.tipo === 'R' ? 'Origem' : 'Estabelecimento'}<input name="loja" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="sug" value="${esc(F.loja)}" ${T ? 'placeholder="opcional"' : ''}></label><div id="sug" role="listbox" hidden></div></div>
@@ -44,8 +44,8 @@ function pintaForm() {
     <label>Dia e hora<input name="quando" type="datetime-local" value="${esc(F.quando)}"></label>
     ${T ? `<label>Nota<input name="notaT" value="${esc(F.partes[0].n)}" placeholder="opcional"></label>` : `<label class="cx"><input type="checkbox" name="rateio" ${F.rateio ? 'checked' : ''}>${F.tipo === 'D' ? 'Despesa com rateio?' : 'Com rateio?'}</label>
     <div id="partes">${F.partes.map(bloco).join('')}</div>${F.rateio ? `<button type="button" class="mais" data-maisp>+ outra categoria</button><p id="falta" class="sub nx"></p>` : ''}`}
-    <div class="fotos">${F.anexos.map((a, i) => `<span>${/\.pdf$/i.test(a.p) ? 'PDF' : 'Foto'} ${i + 1}<button type="button" data-tiraa="${i}" aria-label="Tirar recibo ${i + 1}">×</button></span>`).join('')}${F.novas.map((b, i) => `<span>${b.type === 'application/pdf' ? 'PDF novo' : `<img alt="Recibo novo" src="${b.u ??= URL.createObjectURL(b)}">`}<button type="button" data-tiran="${i}" aria-label="Tirar recibo novo">×</button></span>`).join('')}
-      <label class="mais">+ Recibo<input type="file" name="foto" accept="image/*,application/pdf" multiple hidden></label></div>
+    <div class="fotos">${F.anexos.map((a, i) => `<span>${/\.pdf$/i.test(a.p) ? 'PDF' : 'Foto'} ${i + 1}<button type="button" data-tiraa="${i}" aria-label="Tirar recibo ${i + 1}">×</button></span>`).join('')}${F.novas.map((b, i) => `<span>${b.type === 'application/pdf' ? 'PDF novo' : `<img alt="Recibo novo" src="${b.u ??= URL.createObjectURL(b)}">`}<button type="button" data-tiran="${i}" aria-label="Tirar recibo novo">×</button></span>`).join('')}</div>
+    <p class="rot">Recibo</p><div class="tres rec"><label class="cam">Câmera<input type="file" name="foto" accept="image/*" capture="environment" hidden></label><label>Galeria<input type="file" name="foto" accept="image/*" multiple hidden></label><label>PDF<input type="file" name="foto" accept="application/pdf" multiple hidden></label></div>
     <p id="aviso" role="alert" hidden></p>
     <div class="pe2"><button type="submit" class="prim">Salvar</button></div></form>`;
   falta();
@@ -155,14 +155,14 @@ $('#ficha').addEventListener('change', async ev => {
     if (F.rateio) { if (!F.partes[0].v) F.partes[0].v = F.partes.length === 1 ? '' : F.partes[0].v; if (F.partes.length === 1) F.partes.push(vazia()); }
     else { if (F.partes.slice(1).some(p => p.k || p.n || p.v) && !confirm('Tirar o rateio apaga as outras partes.')) F.rateio = true; else F.partes.length = 1; }
     return pintaForm(); }
-  if (n === 'foto') { const arqs = [...ev.target.files], f = F; ev.target.closest('.mais').firstChild.data = 'Preparando recibo… ';
+  if (n === 'foto') { const arqs = [...ev.target.files], f = F; $('#form .rot').textContent = 'Preparando recibo…';
     f.espera = (f.espera || Promise.resolve()).then(async () => { let ruim = '';
       for (const a of arqs) try { f.novas.push(await comprimir(a)); } catch (e) { ruim = erro(e); }
       if (F === f && $('#form')) { guarda(); pintaForm(); if (ruim) aviso('Recibo não anexado. ' + ruim); } return !ruim; }); }
 });
 $('#ficha').addEventListener('click', ev => {
   const b = ev.target.closest('button'); if (!b || !F) return; const d = b.dataset;
-  if (d.ftipo) { guarda(); if (d.ftipo !== F.tipo) { F.partes.forEach(p => { p.k = ''; p.du = false; }); F.tipo = d.ftipo; F.mexeu = true; F.antigaT = false; if (d.ftipo === 'T') { F.rateio = false; F.partes.length = 1; } } pintaForm(); }
+  if (d.ftipo) { guarda(); if (d.ftipo !== F.tipo) { F.partes.forEach(p => { (p.antes ??= {})[F.tipo] = [p.k, p.du]; [p.k, p.du] = p.antes[d.ftipo] || ['', false]; }); /* voltar ao tipo devolve a categoria */ F.tipo = d.ftipo; F.mexeu = true; F.antigaT = false; if (d.ftipo === 'T') { F.rateio = false; F.partes.length = 1; } } pintaForm(); }
   else if ('sinal' in d) { const c = b.parentNode.querySelector('input'), t = c.value.trim(); c.value = t.startsWith('-') ? t.slice(1) : '-' + t; F.mexeu = true; guarda(); falta(); c.focus(); }
   else if (d.loja) { $('#form').elements.loja.value = d.loja; F.mexeu = true; guarda(); escondeLojas(); sugere(); }
   else if ('maisp' in d) { guarda(); const r = restante(); F.partes.push({...vazia(), v: r && r > 0 === cent(F.valor) > 0 ? semSep(r) : ''}); pintaForm(); }

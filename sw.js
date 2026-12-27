@@ -1,5 +1,5 @@
 // Guarda só os arquivos do app (nunca os dados), para ele abrir rápido; com internet, vale sempre a versão nova.
-const V = 'gastos-3';
+const V = 'gastos-4';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => clients.claim())));
 self.addEventListener('fetch', e => {
