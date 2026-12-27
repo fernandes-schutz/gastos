@@ -12,21 +12,17 @@ const agora = () => { const d = new Date(), z = n => String(n).padStart(2, '0');
 const MISTAS = /walmart|target|t\.?j\.? ?maxx|dollar ?tree|marshalls|ross|amazon|temu|costco|sam'?s club|five below/i;
 
 const nomeCat = c => c.k + (c.s ? ' › ' + c.s : '');
-function opCategorias(tipo, sel) {
-  const fora = c => c.t !== tipo, vale = c => c.t === tipo || (tipo === 'D' && ('VP'.includes(c.t) || (c.t === 'T' && c.s === 'carteira')));
-  return '<option value="">a inserir</option>' + API.cats.filter(c => vale(c) && (c.at || c.id === sel)).sort((a, b) => fora(a) - fora(b) || nomeCat(a).localeCompare(nomeCat(b)))
-    .map(c => `<option value="${esc(c.id)}" ${c.id === sel ? 'selected' : ''}>${esc(nomeCat(c))}${fora(c) ? ' (fora do total)' : ''}</option>`).join('');
-}
+const rotCat = id => { const c = API.cats.find(x => x.id === id); return c ? nomeCat(c) : 'a inserir'; };
 const opContas = (sel, vazio) => (vazio ? `<option value="">${vazio}</option>` : '') + [...grupo(API.contas.filter(c => c.at || c.id === sel), c => c.g)].map(([g, cs]) =>
   `<optgroup label="${esc(g)}">${cs.map(c => `<option value="${esc(c.id)}" ${c.id === sel ? 'selected' : ''}>${esc(c.c)}</option>`).join('')}</optgroup>`).join('');
 
-// o teclado numérico de alguns celulares não tem o sinal de menos: o botão ± troca o sinal
-const campoValor = (n, v, c = '') => `<div class="val"><label>Valor<input name="${n}" class="${c}" inputmode="decimal" autocomplete="off" value="${esc(v)}" placeholder="0,00"></label><button type="button" data-sinal aria-label="Trocar o sinal">±</button></div>`;
+// no celular o campo abre a calculadora do app (inputmode none segura o teclado do aparelho); no computador, digita-se ou clica-se no ícone
+const campoValor = (n, v, c = '') => `<div class="val"><label>Valor<input name="${n}" class="${c}" inputmode="${toque() ? 'none' : 'decimal'}" autocomplete="off" value="${esc(v)}" placeholder="0,00"></label><button type="button" data-calc aria-label="Calculadora"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="4.5" y="2.5" width="15" height="19" rx="2.5"/><path d="M8 7h8M8.2 12h.01M12 12h.01M15.8 12h.01M8.2 16.5h.01M12 16.5h.01M15.8 16.5h.01"/></svg></button></div>`;
 function bloco(p, i) {
   const varias = F.rateio;
   return `<fieldset class="pt2" data-p="${i}">${varias ? `<legend>Parte ${i + 1}</legend>${F.partes.length > 1 ? `<button type="button" class="tira" data-tirap="${i}" aria-label="Tirar parte ${i + 1}">×</button>` : ''}
       ${campoValor('v', p.v)}` : ''}
-    <label>Categoria<select name="k">${opCategorias(F.tipo, p.k)}</select></label>
+    <div class="ccat"><span class="rot">Categoria</span><input type="hidden" name="k" value="${esc(p.k)}"><button type="button" class="campo" data-abrecat="${i}">${esc(rotCat(p.k))}</button></div>
     <label>Nota<input name="n" autocomplete="off" value="${esc(p.n)}" placeholder="opcional"></label>
     <label>Natureza<select name="u"><option value="">Pessoal</option>${API.unis.filter(u => u.at || u.id === p.u).map(u => `<option value="${esc(u.id)}" ${u.id === p.u ? 'selected' : ''}>Business · ${esc(u.u)}</option>`).join('')}</select></label>
     ${F.tipo === 'D' && !p.u ? `<label class="cx"><input type="checkbox" name="du" ${p.du ? 'checked' : ''}>Dedutível</label>` : ''}
@@ -47,7 +43,8 @@ function pintaForm() {
     <div class="fotos">${F.anexos.map((a, i) => `<span>${/\.pdf$/i.test(a.p) ? 'PDF' : 'Foto'} ${i + 1}<button type="button" data-tiraa="${i}" aria-label="Tirar recibo ${i + 1}">×</button></span>`).join('')}${F.novas.map((b, i) => `<span>${b.type === 'application/pdf' ? 'PDF novo' : `<img alt="Recibo novo" src="${b.u ??= URL.createObjectURL(b)}">`}<button type="button" data-tiran="${i}" aria-label="Tirar recibo novo">×</button></span>`).join('')}</div>
     <p class="rot">Recibo</p><div class="tres rec"><label class="cam">Câmera<input type="file" name="foto" accept="image/*" capture="environment" hidden></label><label>Galeria<input type="file" name="foto" accept="image/*" multiple hidden></label><label>PDF<input type="file" name="foto" accept="application/pdf" multiple hidden></label></div>
     <p id="aviso" role="alert" hidden></p>
-    <div class="pe2"><button type="submit" class="prim">Salvar</button></div></form>`;
+    <div class="pe2"><button type="submit" class="prim">Salvar</button></div></form><div id="folha" hidden></div>`;
+  C = G = null; $('#ficha').classList.remove('comfolha');
   falta();
 }
 const lojas = () => { const m = new Map(); for (const x of L) if (x.l && (x.t === 'T') === (F.tipo === 'T') && (x.t === 'R') === (F.tipo === 'R')) m.set(x.l, (m.get(x.l) || 0) + 1); return [...m].sort((a, b) => b[1] - a[1]).map(x => x[0]); };
@@ -85,7 +82,7 @@ function sugere() { // categoria do último lançamento da loja, só se ainda n�
 const vazia = () => ({v: '', k: '', n: '', u: '', du: false, q: false});
 function novoLanc() {
   F = {id: uuid(), novo: true, tipo: 'D', valor: '', loja: '', conta: '', destino: '', quando: agora(), rateio: false, partes: [vazia()], anexos: [], novas: [], tirar: [], tocou: {}, mexeu: false};
-  pintaForm(); painel(); $('#form').elements.valor.focus();
+  pintaForm(); painel(); $('#form').elements.valor.focus(); if (toque()) abreCalc($('#form').elements.valor);
 }
 function deLanc(ps, copia) {
   const x = ps[0], t = ps.every(y => y.t === 'R') ? 'R' : ps.every(y => y.t === 'T') ? 'T' : 'D', tot = Math.round(ps.reduce((s, y) => s + y.v, 0) * 100);
@@ -148,7 +145,6 @@ $('#ficha').addEventListener('keydown', ev => {
 $('#ficha').addEventListener('input', ev => { if (!F) return; if (ev.target.name === 'loja') mostraLojas(); F.mexeu = true; guarda(); falta(); if ($('#aviso') && !$('#aviso').hidden) aviso(''); });
 $('#ficha').addEventListener('change', async ev => {
   const n = ev.target.name; if (!F || !n) return; guarda();
-  if (n === 'k') F.tocou.cat = 1;
   if (n === 'loja') return sugere();
   if (n === 'u') return pintaForm();
   if (n === 'rateio') { F.rateio = ev.target.checked;
@@ -163,7 +159,6 @@ $('#ficha').addEventListener('change', async ev => {
 $('#ficha').addEventListener('click', ev => {
   const b = ev.target.closest('button'); if (!b || !F) return; const d = b.dataset;
   if (d.ftipo) { guarda(); if (d.ftipo !== F.tipo) { F.partes.forEach(p => { (p.antes ??= {})[F.tipo] = [p.k, p.du]; [p.k, p.du] = p.antes[d.ftipo] || ['', false]; }); /* voltar ao tipo devolve a categoria */ F.tipo = d.ftipo; F.mexeu = true; F.antigaT = false; if (d.ftipo === 'T') { F.rateio = false; F.partes.length = 1; } } pintaForm(); }
-  else if ('sinal' in d) { const c = b.parentNode.querySelector('input'), t = c.value.trim(); c.value = t.startsWith('-') ? t.slice(1) : '-' + t; F.mexeu = true; guarda(); falta(); c.focus(); }
   else if (d.loja) { $('#form').elements.loja.value = d.loja; F.mexeu = true; guarda(); escondeLojas(); sugere(); }
   else if ('maisp' in d) { guarda(); const r = restante(); F.partes.push({...vazia(), v: r && r > 0 === cent(F.valor) > 0 ? semSep(r) : ''}); pintaForm(); }
   else if (d.tirap) { guarda(); F.partes.splice(+d.tirap, 1); F.mexeu = true; pintaForm(); }

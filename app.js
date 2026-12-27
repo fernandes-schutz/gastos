@@ -101,8 +101,8 @@ const T = {
     const it = [...orc].map(([k, v]) => [k, v, soma(a.filter(x => x.k === k), 'D')]);
     if (it.length > 1) it.unshift(['Total', it.reduce((s, x) => s + x[1], 0), it.reduce((s, x) => s + x[2], 0)]);
     const n = new Date(+ANO, E.m, 0).getDate(), pos = hoje.slice(0,7) === `${ANO}-${per.slice(4)}` ? +hoje.slice(8) / n * 100 : null;
-    return `<div class="bloco"><h2>Orçamento</h2><p class="sub">${pos ? 'O traço marca hoje.' : 'Gasto de cada categoria no mês.'}</p>` + it.map(([k, o, v]) => `<div class="orc"><span>${esc(k)}</span>
-        <span class="tr"><i class="${v > o ? 'est' : ''}" style="width:${Math.min(100, Math.max(0, v / o * 100))}%"></i>${pos ? `<u style="left:${pos}%"></u>` : ''}</span>
+    return `<div class="bloco"><h2>Orçamento</h2>${pos ? '' : '<p class="sub">Gasto de cada categoria no mês.</p>'}` + it.map(([k, o, v], n) => `<div class="orc${pos && !n ? ' com' : ''}"><span>${esc(k)}</span>
+        <span class="tr"><i class="${v > o ? 'est' : ''}" style="width:${Math.min(100, Math.max(0, v / o * 100))}%"></i>${pos ? `<u style="left:${pos}%"></u>${n ? '' : `<b class="hj" style="left:clamp(20px,${pos}%,calc(100% - 20px))">hoje</b>`}` : ''}</span>
         <b>${num(o)}</b><span class="pe" style="grid-column:auto"><span>${num(v)} (${Math.round(v/o*100)}%)</span><span>${v > o ? 'estourou ' + num(v-o) : 'resta ' + num(o-v)}</span></span></div>`).join('') + `</div>
       <div class="bloco"><h2>Resumo do mês</h2>
         ${ga ? `<div class="par"><span>Despesa em relação a ${MES[(E.m+10)%12]}</span><span>${Math.round(g/ga*100)}%</span></div>` : ''}
@@ -176,7 +176,7 @@ function some() { $('#ficha').hidden = $('#fundo').hidden = true; $('#ficha').in
 const largar = () => !F?.gravando && (!F?.mexeu || confirm('Sair sem salvar?'));
 function fecha() { if ($('#ficha').hidden) return; some(); if (history.state?.painel) { pulando = true; history.back(); } }
 let pulando = false;
-addEventListener('popstate', () => { if (pulando) { pulando = false; return; } if ($('#ficha').hidden) return; if (largar()) some(); else history.pushState({painel: 1}, ''); });
+addEventListener('popstate', () => { if (pulando) { pulando = false; return; } if ($('#ficha').hidden) return; if (fechaFolha()) return history.pushState({painel: 1}, ''); if (largar()) some(); else history.pushState({painel: 1}, ''); });
 
 const erro = e => !navigator.onLine || /fetch|network/i.test(e?.message) ? 'Sem internet.' : /jwt|session|refresh/i.test(e?.message) ? 'A sessão expirou: entre de novo.' : e?.message || String(e);
 function troca(id, novas) { L = L.filter(x => x.g !== id).concat(novas); indexa(); }
@@ -209,7 +209,7 @@ document.addEventListener('click', ev => {
   if (d.cat) { E.cat = E.cat === d.cat ? null : d.cat; E.sub = null; return desenha(); }
   if ('conta' in d) { E.conta = d.conta || null; return desenha(1); }
 });
-document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !$('#ficha').hidden && largar()) fecha(); });
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !$('#ficha').hidden && !fechaFolha() && largar()) fecha(); });
 document.addEventListener('pointermove', ev => { const t = ev.target.closest?.('[data-dica]'), k = $('#dica'); k.hidden = !t; if (!t) return;
   k.textContent = t.dataset.dica; k.style.left = Math.min(ev.clientX + 12, innerWidth - k.offsetWidth - 8) + 'px'; k.style.top = Math.max(8, ev.clientY - k.offsetHeight - 10) + 'px'; });
 $('#busca').addEventListener('input', ev => { E.busca = ev.target.value.trim(); desenha(); });

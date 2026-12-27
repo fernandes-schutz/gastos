@@ -45,6 +45,10 @@ const Remoto = {
   async apagar(id, sim = true) {
     if (!certo(await this.sb.from('lancamentos').update({apagado_em: sim ? new Date().toISOString() : null}).eq('id', id).select('id')).length) throw new Error('Lançamento não encontrado.');
   },
+  async novaCat(tipo, nome, sub) {
+    const x = certo(await this.sb.from('categorias').insert({casa_id: this.casa, tipo, nome, sub}).select().single()), c = {id: x.id, t: x.tipo, k: x.nome, s: x.sub, at: x.ativa};
+    this.cats.push(c); return c;
+  },
   async anexar(lancamento_id, blob) {
     const caminho = `${this.casa}/${uuid()}.${blob.type === 'application/pdf' ? 'pdf' : 'jpg'}`;
     certo(await this.sb.storage.from('recibos').upload(caminho, blob, {contentType: blob.type}));
@@ -77,6 +81,7 @@ const Memoria = {
     this.tudo[j.id] = {...j, partes: j.partes.map((p, ordem) => ({...p, ordem}))}; this.fotos[j.id] ??= (L.find(x => x.g === j.id)?.f || []).map(a => ({id: a.id, caminho: a.p})); return j.id;
   },
   async apagar() {},
+  async novaCat(t, k, s) { const c = {id: uuid(), t, k, s, at: true}; this.cats.push(c); return c; },
   async anexar(id, blob) { (this.fotos[id] ??= []).push({id: uuid(), caminho: URL.createObjectURL(blob) + (blob.type === 'application/pdf' ? '#.pdf' : '')}); },
   async tirar(a) { for (const k in this.fotos) this.fotos[k] = this.fotos[k].filter(x => x.id !== a.id); },
   async urls(fs) { return fs.map(f => f.p.startsWith('blob:') ? f.p : '../../Money Manager/' + f.p.split('/').map(encodeURIComponent).join('/')); }
