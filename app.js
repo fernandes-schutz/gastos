@@ -12,9 +12,8 @@ const E = {sec: 'lanc', aba: 'diario', m: +hoje.slice(5,7), filtro: lembrar('fil
            est: 'mes', tipo: 'D', cat: null, sub: null, conta: null};
 
 const ICO = {lanc: 'M4 3h13a2 2 0 0 1 2 2v14H6a2 2 0 0 1-2-2zM8 7h7M8 11h7', est: 'M4 20h17M7 16V9M12 16V4M17 16v-5',
-             contas: 'M3 6h18v13H3zM3 10h18M7 15h4', ins: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v6M12 16.5v.5',
-             rep: 'M17 2l4 4-4 4M21 6H7a4 4 0 0 0-4 4v1M7 22l-4-4 4-4M3 18h14a4 4 0 0 0 4-4v-1'};
-const SECS = [['lanc','Lançamentos'],['est','Estatística'],['contas','Contas'],['rep','Repetições'],['ins','Pendentes']];
+             contas: 'M3 6h18v13H3zM3 10h18M7 15h4', ins: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v6M12 16.5v.5'};
+const SECS = [['lanc','Lançamentos'],['est','Estatística'],['contas','Contas'],['ins','Pendentes']];
 const ABAS = [['diario','Diário'],['cal','Calendário'],['mes','Mês'],['total','Total']];
 
 /* ---------- seleção e somas ---------- */
@@ -140,22 +139,22 @@ const T = {
 };
 
 function desenha(topo) {
-  const anual = E.busca || E.sec === 'ins' || E.sec === 'rep' || (E.sec === 'est' && E.est === 'ano') || (E.sec === 'lanc' && E.aba === 'mes');
-  const geral = E.busca || E.sec === 'ins' || E.sec === 'rep', [a0, a1] = anos();
-  $('#periodo').textContent = geral ? (E.sec === 'rep' && !E.busca ? 'Repetições' : 'Tudo') : anual ? ANO : `${MES[E.m-1]} ${ANO}`;
+  const conf = !E.busca && (E.sec === 'conf' || E.sec === 'rep'), anual = E.busca || E.sec === 'ins' || conf || (E.sec === 'est' && E.est === 'ano') || (E.sec === 'lanc' && E.aba === 'mes');
+  const geral = E.busca || E.sec === 'ins' || conf, [a0, a1] = anos();
+  $('#periodo').textContent = geral ? (conf ? (E.sec === 'rep' ? 'Repetições' : 'Configurações') : 'Tudo') : anual ? ANO : `${MES[E.m-1]} ${ANO}`;
   $('#ant').disabled = geral || (+ANO <= a0 && (anual || E.m === 1)); $('#prox').disabled = geral || (+ANO >= a1 && (anual || E.m === 12));
   $('#ant').style.opacity = $('#ant').disabled ? .25 : 1; $('#prox').style.opacity = $('#prox').disabled ? .25 : 1;
   $('#nav').innerHTML = SECS.map(([k, n]) => `<button data-sec="${k}" ${E.sec === k ? 'aria-current="page"' : ''}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${ICO[k]}"/></svg>${n}</button>`).join('');
   $('#abas').innerHTML = E.sec === 'lanc' && !E.busca ? ABAS.map(([k, n]) => `<button role="tab" data-aba="${k}" aria-selected="${E.aba === k}">${n}</button>`).join('') : '';
   const a = anual ? base() : doMes(E.m, base()), r = soma(a,'R'), g = soma(a,'D');
-  $('#resumo').hidden = !!E.busca || E.sec === 'ins' || E.sec === 'rep';
+  $('#resumo').hidden = !!E.busca || E.sec === 'ins' || conf; $('#ant').hidden = $('#prox').hidden = $('#filtro').hidden = $('#busca').hidden = $('#conf').hidden = conf; $('#novo').hidden = E.sec === 'conf' && conf;
   $('#resumo').innerHTML = `<div><span>Receita</span><b class="ent">${num(r)}</b></div><div><span>Despesa</span><b class="sai">${num(g)}</b></div><div><span>Total</span><b>${num(r-g)}</b></div>`;
   $('#tela').innerHTML = T[E.busca ? 'busca' : E.sec === 'lanc' ? E.aba : E.sec]();
   if (topo) scrollTo(0, 0);
 }
 let voltar, aberta = null;
-function abre(i) {
-  const x = L[i], ps = partes(x), so = ps.length === 1, dt = (k, v) => `<dt>${k}</dt><dd>${v}</dd>`;
+function abre(i) { // i: posição em L, ou as linhas de uma repetição
+  const ps = Array.isArray(i) ? i : partes(L[i]), x = ps[0], so = ps.length === 1, dt = (k, v) => `<dt>${k}</dt><dd>${v}</dd>`;
   const nome = {D:'Despesa',R:'Receita',T:'Transferência',P:'Repasse',V:'Devolvido'}, ts = [...new Set(ps.map(y => y.t))];
   const cat = y => esc(y.k) + (y.s ? ' › ' + esc(y.s) : ''), nat = y => y.b ? 'Business · ' + esc(y.u) : 'Pessoal' + (y.du ? ' · dedutível' : '');
   const neu = '<span class="neu">—</span>', desp = ts.includes('D');
@@ -163,7 +162,7 @@ function abre(i) {
   const par = y => `<dl class="ct">${dt('Categoria', `<span>${cat(y)}</span>${so ? '' : `<span>${num(val(y))}</span>`}`)}${dt('Nota', esc(y.n) || neu)}${dt('Natureza', y.t === 'T' ? neu : nat(y))}</dl>`;
   F = null; aberta = ps;
   $('#ficha').innerHTML = `<button class="x" data-fecha aria-label="Fechar">×</button><h1 class="tp t${desp ? 'D' : ts[0]}">${desp ? 'Despesa' : nome[ts[0]]}</h1>
-    <dl>${dt('Valor', `<b class="gd">$ ${num(total(ps))}</b>`)}${dt('Estabelecimento', `<h2>${esc(x.l)}</h2>`)}${dt('Conta', esc(x.c) + (x.cd ? ' → ' + esc(x.cd) : ''))}${dt('Dia e hora', `${x.d.slice(8)}/${x.d.slice(5,7)}/${x.d.slice(0,4)} (${SEM[new Date(x.d + 'T12:00').getDay()]})${x.h ? ' ' + x.h : ''}`)}${textoRep(x) ? dt('Repetição', textoRep(x)) : ''}${so ? '' : dt('Rateio', ps.length + ' partes')}</dl>
+    <dl>${dt('Valor', `${seloRep(x)}<b class="gd">$ ${num(total(ps))}</b>`)}${dt('Estabelecimento', `<h2>${esc(x.l)}</h2>`)}${dt('Conta', esc(x.c) + (x.cd ? ' → ' + esc(x.cd) : ''))}${dt('Dia e hora', `${x.d.slice(8)}/${x.d.slice(5,7)}/${x.d.slice(0,4)} (${SEM[new Date(x.d + 'T12:00').getDay()]})${x.h ? ' ' + x.h : ''}`)}${so ? '' : dt('Rateio', ps.length + ' partes')}</dl>
     ${ps.map(par).join('')}
     <div class="tres"><button class="prim" data-editar>Editar</button><button data-copiar>Copiar</button><button class="sai" data-apagar>Apagar</button></div><div id="rec">${x.f.length ? '<p class="neu">Abrindo recibo…</p>' : ''}</div>`;
   if ($('#ficha').hidden) voltar = i;
@@ -190,7 +189,12 @@ document.addEventListener('click', ev => {
   if (b.closest('#login,#recado')) return;
   if (b.id === 'fundo' || 'fecha' in d) { if (largar()) fecha(); return; }
   if (b.id === 'novo') return E.sec === 'rep' ? editaRep() : novoLanc();
+  if (b.id === 'conf') { Object.assign(E, {sec: 'conf', busca: ''}); $('#busca').value = ''; return desenha(1); }
   if (b.id === 'sair') { if (confirm('Sair da conta neste aparelho?')) API.sair().finally(() => location.reload()); return; }
+  const rep = aberta && API.reps.find(r => r.id === aberta[0].g); // card aberto pela lista de repetições
+  if (rep && 'editar' in d) return editaRep(rep);
+  if (rep && 'copiar' in d) return editaRep(rep, true);
+  if (rep && 'apagar' in d) return apagaRep(rep);
   if (aberta && 'editar' in d) return deLanc(aberta);
   if (aberta && 'copiar' in d) return deLanc(aberta, true);
   if (aberta && 'apagar' in d) return apagarLanc(aberta);
@@ -238,7 +242,7 @@ $('#login').addEventListener('submit', async ev => {
 document.addEventListener('visibilitychange', () => { // voltou ao app depois de um tempo: busca o que mudou em outro aparelho
   if (!LOCAL && !document.hidden && lido && Date.now() - lido > 300000 && $('#ficha').hidden) carregar().catch(console.error); });
 document.addEventListener('DOMContentLoaded', async () => {
-  $('#local').hidden = !LOCAL; $('#sair').hidden = LOCAL;
+  $('#local').hidden = !LOCAL; 
   if (!LOCAL && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(console.error);
   try { if (await API.iniciar()) await entrou(); else { $('#login').hidden = false; } } catch (e) { console.error(e); $('#login').hidden = false; $('#errologin').textContent = erro(e); $('#errologin').hidden = false; }
 });

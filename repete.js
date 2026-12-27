@@ -40,14 +40,15 @@ async function repeticoesDoDia() {
 }
 
 /* ---------- vínculo entre lançamento e repetição ---------- */
-function repDe(x) { const r = API.reps.find(r => x.rp ? r.id === x.rp.id : r.modelo.de === x.g); return r && {r, n: x.rp ? x.rp.n : r.modelo.den || 1}; }
+function repDe(x) { const r = API.reps.find(r => !r.modelo.fim && (x.rp ? r.id === x.rp.id : r.modelo.de === x.g || r.id === x.g)); return r && {r, n: x.rp ? x.rp.n : r.id === x.g ? r.feitas + 1 : r.modelo.den || 1}; }
 const parcela = x => { const q = repDe(x); return q?.r.parcelas ? `${q.n}/${q.r.parcelas}` : ''; };
-const situacao = r => r.modelo.fim ? 'encerrada' : r.parcelas && r.feitas >= r.parcelas ? 'concluída' : r.ativa ? 'próxima em ' + dataBR(r.proxima) : 'pausada';
-function textoRep(x) { const q = repDe(x); return q ? `${nomeFreq(q.r)}${q.r.parcelas ? ` · parcela ${q.n} de ${q.r.parcelas}` : ''}<br><small class="neu">${situacao(q.r)}</small>` : ''; }
+const SETAS = '<path d="M17 2l4 4-4 4M21 6H7a4 4 0 0 0-4 4v1M7 22l-4-4 4-4M3 18h14a4 4 0 0 0 4-4v-1"/>';
+const icoRep = t => `<svg width="${t}" height="${t}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${SETAS}</svg>`;
+const seloRep = x => { const q = repDe(x); return q ? `<span class="selo">${icoRep(14)}${nomeFreq(q.r)}${parcela(x) ? ' ' + parcela(x) : ''}</span>` : ''; }; // detalhe na linha do valor: não acrescenta campo nem muda o card
 const modeloDe = j => ({valor: j.valor, estabelecimento: j.estabelecimento, conta_id: j.conta_id, conta_destino_id: j.conta_destino_id, partes: j.partes.map(p => ({...p, conferir: false}))});
 
 /* ---------- escolha no formulário ---------- */
-const botaoRep = () => `<button type="button" class="rp${F.repete ? ' on' : ''}" data-repete aria-label="Repetir: ${F.repete ? nomeFreq(F.repete) : 'não'}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l4 4-4 4M21 6H7a4 4 0 0 0-4 4v1M7 22l-4-4 4-4M3 18h14a4 4 0 0 0 4-4v-1"/></svg><span>${F.repete ? nomeFreq(F.repete) + (F.repete.parcelas ? ` ${F.repete.n}/${F.repete.parcelas}` : '') : 'Repetir'}</span></button>`;
+const botaoRep = () => `<button type="button" class="rp${F.repete ? ' on' : ''}" data-repete aria-label="Repetir: ${F.repete ? nomeFreq(F.repete) : 'não'}">${icoRep(20)}<span>${F.repete ? nomeFreq(F.repete) + (F.repete.parcelas ? ` ${F.repete.n}/${F.repete.parcelas}` : '') : 'Repetir'}</span></button>`;
 function abreRep() { fechaFolha(); G = {rep: F.repete ? {...F.repete} : {unidade: null, cada: 1, parcelas: null, n: 1}}; G.rep.tem = !!G.rep.parcelas; pintaRep(); }
 function pintaRep() {
   const r = G.rep;
@@ -87,47 +88,38 @@ async function salvaRepDoLanc(f, j) { // depois que o lançamento foi gravado
 }
 async function salvaModoRep(f, j) { // formulário aberto pela tela Repetições
   const data = j.quando.slice(0, 10), v = f.modoRep;
-  await API.salvarRep({id: v.id, unidade: f.repete.unidade, cada: f.repete.cada, parcelas: f.repete.parcelas, inicio: v.proxima === data && v.unidade === f.repete.unidade ? v.inicio : data, proxima: data, feitas: f.repete.parcelas ? f.repete.n - 1 : v.feitas || 0, ativa: v.ativa ?? true, modelo: {...v.modelo, ...modeloDe(j), hora: j.quando.slice(11, 16)}});
-  f.mexeu = false; fecha(); desenha(); recado('Repetição salva.'); await repeticoesDoDia();
+  await API.salvarRep({id: v.id, unidade: f.repete.unidade, cada: f.repete.cada, parcelas: f.repete.parcelas, inicio: v.proxima === data && v.unidade === f.repete.unidade ? v.inicio : data, proxima: data, feitas: f.repete.parcelas ? f.repete.n - 1 : v.feitas || 0, ativa: true, modelo: {...v.modelo, ...modeloDe(j), hora: j.quando.slice(11, 16)}});
+  f.mexeu = false; fecha(); desenha(); recado('Salvo.'); await repeticoesDoDia();
 }
 
-/* ---------- tela Repetições ---------- */
-const listaReps = () => API.reps.filter(r => !r.modelo.fim).sort((a, b) => a.proxima.localeCompare(b.proxima) || a.modelo.estabelecimento.localeCompare(b.modelo.estabelecimento));
-const tipoRep = r => r.modelo.partes.every(p => p.tipo === 'R') ? 'R' : r.modelo.partes.every(p => p.tipo === 'T') ? 'T' : 'D', valRep = r => (tipoRep(r) === 'R' ? -1 : 1) * r.modelo.valor;
+/* ---------- Configurações e lista de repetições ---------- */
+const listaReps = () => API.reps.filter(r => r.ativa && !r.modelo.fim).sort((a, b) => a.proxima.localeCompare(b.proxima) || a.modelo.estabelecimento.localeCompare(b.modelo.estabelecimento));
+/* a repetição no mesmo formato de um lançamento, com a próxima data: usa a mesma linha, o mesmo card e o mesmo formulário */
+const linhasRep = r => { const m = r.modelo; return API.linhas({id: r.id, valor: m.valor, estabelecimento: m.estabelecimento, conta_id: m.conta_id, conta_destino_id: m.conta_destino_id, quando: `${r.proxima}T${m.hora || '12:00'}`, partes: m.partes.map((p, ordem) => ({...p, ordem})), anexos: []}); };
 function linhaRep(r) {
-  const m = r.modelo, p = m.partes[0], t = tipoRep(r), acabou = r.parcelas && r.feitas >= r.parcelas;
-  return `<button class="lc" data-rep="${esc(r.id)}"><span class="a">${acabou ? 'Concluída' : dataBR(r.proxima)}<small>${nomeFreq(r)}</small></span>
-    <span><span class="m">${esc(m.estabelecimento)}<em>${esc(p.nota)}</em></span><small>${esc(rotConta(m.conta_id))}${m.conta_destino_id ? ' → ' + esc(rotConta(m.conta_destino_id)) : ''} · ${m.partes.length > 1 ? m.partes.length + ' partes' : t === 'T' ? 'Transferência' : esc(rotCat(p.categoria_id))}${r.parcelas && !acabou ? ` · parcela ${r.feitas + 1}/${r.parcelas}` : ''}</small></span>
-    <span class="v ${t === 'R' ? 'ent' : t === 'D' ? 'sai' : 'neu'}">${num(valRep(r))}</span></button>`;
+  const ps = linhasRep(r), x = ps[0];
+  return `<button class="lc" data-rep="${esc(r.id)}"><span class="a">${dataBR(r.proxima)}<small>${nomeFreq(r)}</small></span>
+    <span><span class="m">${esc(x.l)}<em>${esc(x.n)}</em></span><small>${esc(x.c)}${x.cd ? ' → ' + esc(x.cd) : ''} · ${ps.length > 1 ? ps.length + ' partes' : esc(x.k + (x.s ? ' › ' + x.s : ''))}${r.parcelas ? ' · ' + parcela(x) : ''}</small></span>
+    <span class="v ${cor(ps)}">${num(total(ps))}</span></button>`;
 }
+T.conf = () => `<div class="bloco cfg"><button class="par" data-sec="rep"><span>Repetições</span><i>›</i></button>${LOCAL ? '' : '<button class="par" id="sair"><span>Sair da conta</span></button>'}</div>`;
 T.rep = () => {
-  const a = listaReps(), at = a.filter(r => r.ativa), pa = a.filter(r => !r.ativa);
-  const bl = (nome, xs) => xs.length ? `<div class="bloco"><div class="par"><b>${nome}</b><span>${num(xs.reduce((s, r) => s + valRep(r), 0))}</span></div>${xs.map(linhaRep).join('')}</div>` : '';
-  return a.length ? [['Despesas', 'D'], ['Receitas', 'R'], ['Transferências', 'T']].map(([n, t]) => bl(n, at.filter(r => tipoRep(r) === t))).join('') + bl('Paradas', pa) : '<p class="vz">Nenhuma repetição. Toque em + para criar.</p>';
+  const a = listaReps().map(r => [r, linhasRep(r)]), tipo = ps => ps.every(p => p.t === 'R') ? 'R' : ps.every(p => p.t === 'T') ? 'T' : 'D';
+  return '<div class="bloco cfg"><button class="par" data-sec="conf"><span>‹ Configurações</span></button></div>' + (a.length ? [['Despesa', 'D'], ['Receita', 'R'], ['Transferência', 'T']].map(([n, t]) => { const xs = a.filter(([, ps]) => tipo(ps) === t);
+    return xs.length ? `<div class="bloco"><div class="par"><b>${n}</b><b>${num(xs.reduce((s, [, ps]) => s + total(ps), 0))}</b></div>${xs.map(([r]) => linhaRep(r)).join('')}</div>` : ''; }).join('') : '<p class="vz">Nenhuma repetição. Toque em + para criar.</p>');
 };
-function abreRepeticao(id) {
-  const r = API.reps.find(r => r.id === id), m = r.modelo, t = tipoRep(r), dt = (k, v) => `<dt>${k}</dt><dd>${v}</dd>`, acabou = r.parcelas && r.feitas >= r.parcelas;
-  F = null; aberta = null;
-  $('#ficha').innerHTML = `<button class="x" data-fecha aria-label="Fechar">×</button><h1 class="tp t${t}">Repetição</h1>
-    <dl>${dt('Valor', `<b class="gd">$ ${num(valRep(r))}</b>`)}${dt(t === 'R' ? 'Origem' : 'Estabelecimento', `<h2>${esc(m.estabelecimento)}</h2>`)}${dt('Conta', esc(rotConta(m.conta_id)) + (m.conta_destino_id ? ' → ' + esc(rotConta(m.conta_destino_id)) : ''))}${dt('Frequência', nomeFreq(r))}${dt('Situação', situacao(r))}${r.parcelas && !acabou ? dt('Parcelas', `próxima é a ${r.feitas + 1} de ${r.parcelas}, última em ${dataBR(ultima(r.proxima, r.feitas + 1, r))}`) : ''}</dl>
-    ${m.partes.map(p => { const u = API.unis.find(u => u.id === p.unidade_id); return `<dl class="ct">${t === 'T' ? '' : dt('Categoria', `<span>${esc(rotCat(p.categoria_id))}</span>${m.partes.length > 1 ? `<span>${num(p.tipo === 'R' ? -p.valor : p.valor)}</span>` : ''}`)}${dt('Nota', esc(p.nota) || '<span class="neu">—</span>')}${t === 'T' ? '' : dt('Natureza', p.natureza === 'B' ? 'Business · ' + esc(u?.u) : 'Pessoal' + (p.dedutivel ? ' · dedutível' : ''))}</dl>`; }).join('')}
-    <div class="tres"><button class="prim" data-repedita="${esc(id)}">Editar</button>${acabou ? '' : `<button data-reppausa="${esc(id)}">${r.ativa ? 'Pausar' : 'Ativar'}</button>`}<button class="sai" data-repfim="${esc(id)}">Encerrar</button></div>`;
-  painel(); $('#ficha').scrollTop = 0; $('#ficha .x').focus();
+function editaRep(r, copia) { // sem r: nova
+  if (!r) { novoLanc(); Object.assign(F, {modoRep: {id: uuid(), modelo: {}}, repete: {unidade: 'mes', cada: 1, parcelas: null, n: 1}}); pintaForm(); if (toque()) abreCalc($('#form').elements.valor); return; }
+  deLanc(linhasRep(r), copia); Object.assign(F, {rep: null, repAntes: null, modoRep: copia ? {id: uuid(), modelo: {}} : r, repete: {unidade: r.unidade, cada: r.cada, parcelas: r.parcelas, n: r.parcelas ? r.feitas + 1 : 1}}); pintaForm();
 }
-function editaRep(r) { // r vazio: nova
-  if (!r) { novoLanc(); fechaFolha(); Object.assign(F, {modoRep: {id: uuid(), modelo: {}}, repete: {unidade: 'mes', cada: 1, parcelas: null, n: 1}}); pintaForm(); return; }
-  const m = r.modelo; const ls = API.linhas({id: r.id, valor: m.valor, estabelecimento: m.estabelecimento, conta_id: m.conta_id, conta_destino_id: m.conta_destino_id, quando: `${r.proxima}T${m.hora || '12:00'}`, partes: m.partes.map((p, ordem) => ({...p, ordem})), anexos: []});
-  deLanc(ls); Object.assign(F, {modoRep: r, repete: {unidade: r.unidade, cada: r.cada, parcelas: r.parcelas, n: r.parcelas ? Math.min(r.feitas + 1, r.parcelas) : 1}}); pintaForm();
-}
-async function mudaRep(r, u, msg, desfaz) {
-  try { await API.salvarRep({...r, ...u}); fecha(); desenha(); recado(msg, ...(desfaz ? ['Desfazer', () => mudaRep(r, {}, 'Voltou.')] : [])); if (u.ativa) await repeticoesDoDia(); } catch (e) { console.error(e); recado('Não consegui gravar. ' + erro(e)); }
+async function apagaRep(r) {
+  if (!confirm(`Apagar a repetição de ${r.modelo.estabelecimento}? Os lançamentos já feitos continuam.`)) return;
+  const grava = async (x, msg, ...mais) => { try { await API.salvarRep(x); fecha(); desenha(); recado(msg, ...mais); } catch (e) { console.error(e); recado('Não consegui gravar. ' + erro(e)); } };
+  await grava({...r, ativa: false, modelo: {...r.modelo, fim: true}}, 'Repetição apagada.', 'Desfazer', async () => { await grava(r, 'Voltou.'); repeticoesDoDia(); });
 }
 document.addEventListener('click', ev => {
   const b = ev.target.closest('button'), d = b?.dataset; if (!b) return; const acha = id => API.reps.find(r => r.id === id);
-  if (d.rep) return abreRepeticao(d.rep);
-  if (d.repedita) return editaRep(acha(d.repedita));
-  if (d.reppausa) { const r = acha(d.reppausa); if (r.ativa) return mudaRep(r, {ativa: false}, 'Pausada.'); let p = r.proxima; const h = hojeJa(); while (p < h) p = passo(r, p); return mudaRep(r, {ativa: true, proxima: p}, 'Ativada.'); } // o tempo parado não é lançado
-  if (d.repfim) { const r = acha(d.repfim); if (confirm(`Encerrar a repetição de ${r.modelo.estabelecimento}? Os lançamentos já feitos continuam.`)) mudaRep(r, {ativa: false, modelo: {...r.modelo, fim: true}}, 'Encerrada.', true); return; }
+  if (d.rep) return abre(linhasRep(acha(d.rep)));
   if (!F) return;
   if ('repete' in d) { guarda(); return abreRep(); }
   if ('freq' in d) { lerRep(); const f = FREQ[d.freq]; G.rep.unidade = d.freq === '' ? null : f[0]; if (f) G.rep.cada = f[1]; return pintaRep(); }

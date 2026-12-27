@@ -30,14 +30,14 @@ function bloco(p, i) {
 }
 function pintaForm() {
   const T = F.tipo === 'T';
-  $('#ficha').innerHTML = `<form id="form" novalidate autocomplete="off"><button type="button" class="x" data-fecha aria-label="Fechar">×</button><h1 class="tp">${F.modoRep ? (F.modoRep.unidade ? 'Editar repetição' : 'Nova repetição') : F.novo ? 'Novo lançamento' : 'Editar lançamento'}</h1>
+  $('#ficha').innerHTML = `<form id="form" novalidate autocomplete="off"><button type="button" class="x" data-fecha aria-label="Fechar">×</button><h1 class="tp">${(F.modoRep ? !F.modoRep.unidade : F.novo) ? 'Novo lançamento' : 'Editar lançamento'}</h1>
     <div class="tres tipo">${[['D','Despesa'],['R','Receita'],['T','Transferência']].map(([k, n]) => `<button type="button" data-ftipo="${k}" aria-pressed="${F.tipo === k}">${n}</button>`).join('')}</div>
     ${campoValor('valor', F.valor, 'gd')}
     ${F.tipo === 'D' ? '<p id="neg" class="sub nx" hidden>Estorno. Use o dia e a categoria da compra original.</p>' : ''}
     <div class="cl"><label>${F.tipo === 'R' ? 'Origem' : 'Estabelecimento'}<input name="loja" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="sug" value="${esc(F.loja)}" ${T ? 'placeholder="opcional"' : ''}></label><div id="sug" role="listbox" hidden></div></div>
     ${campoConta('conta', T ? 'Sai de' : 'Conta')}
     ${T ? `${campoConta('destino', 'Entra em')}` : ''}
-    <div class="dq"><label>${F.modoRep ? 'Próxima data e hora' : 'Dia e hora'}<input name="quando" type="datetime-local" value="${esc(F.quando)}"></label>${botaoRep()}</div>
+    <div class="dq"><label>Dia e hora<input name="quando" type="datetime-local" value="${esc(F.quando)}"></label>${botaoRep()}</div>
     ${T ? `<label>Nota<input name="notaT" value="${esc(F.partes[0].n)}" placeholder="opcional"></label>` : `<label class="cx"><input type="checkbox" name="rateio" ${F.rateio ? 'checked' : ''}>${F.tipo === 'D' ? 'Despesa com rateio?' : 'Com rateio?'}</label>
     <div id="partes">${F.partes.map(bloco).join('')}</div>${F.rateio ? `<button type="button" class="mais" data-maisp>+ outra categoria</button><p id="falta" class="sub nx"></p>` : ''}`}
     <div class="fotos">${F.anexos.map((a, i) => `<span>${/\.pdf$/i.test(a.p) ? 'PDF' : 'Foto'} ${i + 1}<button type="button" data-tiraa="${i}" aria-label="Tirar recibo ${i + 1}">×</button></span>`).join('')}${F.novas.map((b, i) => `<span>${b.type === 'application/pdf' ? 'PDF novo' : `<img alt="Recibo novo" src="${b.u ??= URL.createObjectURL(b)}">`}<button type="button" data-tiran="${i}" aria-label="Tirar recibo novo">×</button></span>`).join('')}</div>
