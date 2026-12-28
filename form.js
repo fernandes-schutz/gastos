@@ -29,8 +29,9 @@ function bloco(p, i) {
     ${p.tinhaQ ? `<label class="cx"><input type="checkbox" name="q" ${p.q ? 'checked' : ''}>Ainda a conferir</label>` : ''}</fieldset>`;
 }
 function pintaForm() {
+  paraFala();
   const T = F.tipo === 'T';
-  $('#ficha').innerHTML = `<form id="form" novalidate autocomplete="off"><button type="button" class="x" data-fecha aria-label="Fechar">×</button><h1 class="tp">${(F.modoRep ? !F.modoRep.unidade : F.novo) ? 'Novo lançamento' : 'Editar lançamento'}</h1>
+  $('#ficha').innerHTML = `<form id="form" novalidate autocomplete="off"><button type="button" class="x" data-fecha aria-label="Fechar">×</button><h1 class="tp">${(F.modoRep ? !F.modoRep.unidade : F.novo) ? 'Novo lançamento' : 'Editar lançamento'}</h1>${recadoLeitura()}
     <div class="tres tipo">${[['D','Despesa'],['R','Receita'],['T','Transferência']].map(([k, n]) => `<button type="button" data-ftipo="${k}" aria-pressed="${F.tipo === k}">${n}</button>`).join('')}</div>
     ${campoValor('valor', F.valor, 'gd')}
     ${F.tipo === 'D' ? '<p id="neg" class="sub nx" hidden>Estorno. Use o dia e a categoria da compra original.</p>' : ''}
@@ -41,7 +42,7 @@ function pintaForm() {
     ${T ? `<label>Nota<input name="notaT" value="${esc(F.partes[0].n)}" placeholder="opcional"></label>` : `<label class="cx"><input type="checkbox" name="rateio" ${F.rateio ? 'checked' : ''}>${F.tipo === 'D' ? 'Despesa com rateio?' : 'Com rateio?'}</label>
     <div id="partes">${F.partes.map(bloco).join('')}</div>${F.rateio ? `<button type="button" class="mais" data-maisp>+ outra categoria</button><p id="falta" class="sub nx"></p>` : ''}`}
     <div class="fotos">${F.anexos.map((a, i) => `<span>${/\.pdf$/i.test(a.p) ? 'PDF' : 'Foto'} ${i + 1}<button type="button" data-tiraa="${i}" aria-label="Tirar recibo ${i + 1}">×</button></span>`).join('')}${F.novas.map((b, i) => `<span>${b.type === 'application/pdf' ? 'PDF novo' : `<img alt="Recibo novo" src="${b.u ??= URL.createObjectURL(b)}">`}<button type="button" data-tiran="${i}" aria-label="Tirar recibo novo">×</button></span>`).join('')}</div>
-    ${F.modoRep ? '' : `<p class="rot">Recibo</p><div class="tres rec"><label class="cam">Câmera<input type="file" name="foto" accept="image/*" capture="environment" hidden></label><label>Galeria<input type="file" name="foto" accept="image/*" multiple hidden></label><label>PDF<input type="file" name="foto" accept="application/pdf" multiple hidden></label></div>`}
+    ${F.modoRep ? '' : `<p class="rot">Recibo</p><div class="tres rec"><label class="cam">Câmera<input type="file" name="foto" accept="image/*" capture="environment" hidden></label><label>Galeria<input type="file" name="foto" accept="image/*" multiple hidden></label><label>PDF<input type="file" name="foto" accept="application/pdf" multiple hidden></label></div>${campoLer()}`}
     <p id="aviso" role="alert" hidden></p>
     <div class="pe2"><button type="submit" class="prim">Salvar</button></div></form><div id="folha" hidden></div>`;
   C = G = null; $('#ficha').classList.remove('comfolha');
@@ -52,6 +53,7 @@ const lojas = () => { const m = new Map(); for (const x of L) if (x.l && (x.t ==
 function guarda() { // campos -> F
   const f = $('#form'); if (!f) return; const g = n => f.elements[n];
   F.valor = g('valor').value; F.loja = g('loja').value; F.conta = g('conta').value; F.quando = g('quando').value;
+  if (g('obs')) F.obs = g('obs').value;
   if (g('destino')) F.destino = g('destino').value; if (g('notaT')) F.partes[0].n = g('notaT').value;
   f.querySelectorAll('[data-p]').forEach(d => { const p = F.partes[+d.dataset.p], e = n => d.querySelector(`[name=${n}]`);
     if (e('v')) p.v = e('v').value; p.k = e('k').value; p.n = e('n').value; p.u = e('u').value; p.du = !!e('du')?.checked; if (e('q')) p.q = e('q').checked; });
@@ -113,7 +115,7 @@ function montar() { // valida e devolve o que vai para o banco, ou null com avis
   return {id: F.id, valor: v * sn / 100, estabelecimento: F.loja.trim() || (T && F.destino ? API.contas.find(c => c.id === F.destino).c : ''), conta_id: F.conta, conta_destino_id: T ? F.destino || null : null, quando: F.quando.slice(0, 16), partes};
 }
 async function salvarForm() {
-  if (F.gravando) return; const f0 = F; if (f0.espera) { const ok = await f0.espera; f0.espera = null; if (!ok || F !== f0) return; } // foto ainda comprimindo
+  if (F.gravando || F.lendo) return; const f0 = F; if (f0.espera) { const ok = await f0.espera; f0.espera = null; if (!ok || F !== f0) return; } // foto ainda comprimindo
   guarda(); aviso(''); const j = montar(); if (!j || F.gravando) return;
   if (F.modoRep && j.quando.slice(0, 10) < hojeJa()) return aviso('A próxima data já passou.', 'quando');
   if (!F.modoRep && !alcanceOk(j)) return;
@@ -121,7 +123,7 @@ async function salvarForm() {
   let gravou = false;
   try {
     if (f.modoRep) return await salvaModoRep(f, j);
-    await API.salvar(j); gravou = 'o recibo não subiu'; f.novo = false;
+    await API.salvar(j); gravou = 'o recibo não subiu'; f.novo = false; aprendeFinal(f);
     while (f.novas.length) { await API.anexar(j.id, f.novas[0]); f.novas.shift(); }
     while (f.tirar.length) { await API.tirar(f.tirar[0]); f.tirar.shift(); }
     gravou = 'a repetição não'; await salvaRepDoLanc(f, j); f.rep = null; f.repAntes = f.repete;

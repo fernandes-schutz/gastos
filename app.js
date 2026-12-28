@@ -170,7 +170,7 @@ function abre(i) { // i: posição em L, ou as linhas de uma repetição
 }
 /* painel lateral (ficha ou formulário); o botão Voltar do celular fecha o painel em vez de sair do app */
 function painel() { $('#recado').hidden = true; $('#ficha').hidden = $('#fundo').hidden = false; document.body.classList.add('trava'); if (!history.state?.painel) history.pushState({painel: 1}, ''); }
-function some() { $('#ficha').hidden = $('#fundo').hidden = true; $('#ficha').innerHTML = ''; F = aberta = null; document.body.classList.remove('trava'); $(`#tela [data-i="${voltar}"]`)?.focus({preventScroll: true}); }
+function some() { paraFala(); $('#ficha').hidden = $('#fundo').hidden = true; $('#ficha').innerHTML = ''; F = aberta = null; document.body.classList.remove('trava'); $(`#tela [data-i="${voltar}"]`)?.focus({preventScroll: true}); }
 const largar = () => !F?.gravando && (!F?.mexeu || confirm('Sair sem salvar?'));
 function fecha() { if ($('#ficha').hidden) return; some(); if (history.state?.painel) pular(history.state.folha ? 2 : 1); }
 const erro = e => !navigator.onLine || /fetch|network/i.test(e?.message) ? 'Sem internet.' : /jwt|session|refresh/i.test(e?.message) ? 'A sessão expirou: entre de novo.' : e?.message || String(e);

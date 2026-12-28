@@ -80,6 +80,13 @@ const Remoto = {
     certo(await this.sb.storage.from('recibos').upload(caminho, blob, {contentType: blob.type}));
     certo(await this.sb.from('anexos').insert({casa_id: this.casa, lancamento_id, caminho}));
   },
+  async lerRecibo(pedido) {
+    const s = certo(await this.sb.auth.getSession()).session, c = new AbortController(), t = setTimeout(() => c.abort(), 120000);
+    try {
+      const r = await fetch(`${CONFIG.url}/functions/v1/ler-recibo`, {method: 'POST', signal: c.signal, headers: {'content-type': 'application/json', apikey: CONFIG.chave, authorization: `Bearer ${s?.access_token}`}, body: JSON.stringify(pedido)}).catch(e => { throw e.name === 'AbortError' || !navigator.onLine ? e : new Error('A leitura de recibo não respondeu. Tente de novo.'); }), j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.erro || (r.status === 404 ? 'A leitura de recibo ainda não foi ativada.' : 'Não consegui ler agora. Tente de novo.')); this.uso = j.uso; return j.recibo;
+    } finally { clearTimeout(t); }
+  },
   async tirar(a) { certo(await this.sb.from('anexos').delete().eq('id', a.id)); },
   async urls(fs) { return fs.length ? certo(await this.sb.storage.from('recibos').createSignedUrls(fs.map(f => f.p), 3600)).map(x => x.signedUrl) : []; }
 };
@@ -118,6 +125,7 @@ const Memoria = {
   async novaConta(c, g) { const x = {id: c, c, g, at: true, o: proxOrdem(this.contas.filter(y => y.g === g))}; this.contas.push(x); return x; },
   async novaCat(t, k, s) { const c = {id: uuid(), t, k, s, at: true, o: ordemNova(this.cats, t, k, s)}; this.cats.push(c); return c; },
   async anexar(id, blob) { (this.fotos[id] ??= []).push({id: uuid(), caminho: URL.createObjectURL(blob) + (blob.type === 'application/pdf' ? '#.pdf' : '')}); },
+  async lerRecibo() { throw new Error('A leitura não funciona no modo teste.'); },
   async tirar(a) { for (const k in this.fotos) this.fotos[k] = this.fotos[k].filter(x => x.id !== a.id); },
   async urls(fs) { return fs.map(f => f.p.startsWith('blob:') ? f.p : '../../Money Manager/' + f.p.split('/').map(encodeURIComponent).join('/')); }
 };
