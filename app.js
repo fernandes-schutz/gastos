@@ -109,7 +109,7 @@ const T = {
         ${[...grupo(a.filter(x => x.t === 'D'), x => x.c)].map(([c, xs]) => [c, soma(xs,'D')]).sort((p, q) => q[1]-p[1]).map(([c, v]) => `<div class="par"><span>${esc(c)}</span><span>${num(v)}</span></div>`).join('')}</div>
       <div class="bloco"><h2>Fora do total</h2>
         <div class="par"><span>Devoluções (compras menos estornos)</span><span>${num(soma(a,'V'))}</span></div>
-        <div class="par"><span>Repasses (saídas menos entradas)</span><span>${num(soma(a,'P'))}</span></div></div>`;
+        <div class="par"><span>Adiantamentos (saídas menos entradas)</span><span>${num(soma(a,'P'))}</span></div></div>`;
   },
   est() {
     const b = base(), a = E.est === 'ano' ? b : doMes(E.m, b), nome = E.tipo === 'D' ? 'Despesa' : 'Receita';

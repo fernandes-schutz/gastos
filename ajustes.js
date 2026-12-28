@@ -1,10 +1,10 @@
 'use strict';
-/* Configurações: categorias, contas, orçamento, pendentes, cópia dos dados. E o que já se anulou (devoluções e repasses). */
+/* Configurações: categorias, contas, orçamento, pendentes, cópia dos dados. E o que já se anulou (devoluções e adiantamentos). */
 const CFG = {conf: 'Configurações', categ: 'Categorias', cta: 'Contas', orc: 'Orçamento', rep: 'Repetições', ins: 'Pendentes'};
 const FORA = ['V', 'P'], ehConf = () => !E.busca && E.sec in CFG;
 
 /* ---------- o que já se anulou ---------- */
-function marcaZerados() { // x.z: devolução ou repasse cujo dinheiro já voltou
+function marcaZerados() { // x.z: devolução ou adiantamento que já tem o par negativo
   const quando = (a, b) => (a.d + a.h).localeCompare(b.d + b.h), soma = xs => xs.reduce((s, x) => s + x.v, 0), resta = xs => xs.filter(x => !x.z);
   const trechos = (xs, tol) => { let i = 0, s = 0, saiu = 0; xs.forEach((x, n) => { s += x.v; saiu += Math.max(0, x.v); if (Math.abs(s) <= .005 + tol * saiu) { for (; i <= n; i++) xs[i].z = true; s = saiu = 0; } }); };
   for (const x of L) x.z = false;
@@ -21,16 +21,16 @@ const emAberto = () => L.filter(x => FORA.includes(x.t) && !x.z);
 /* ---------- telas ---------- */
 const volta1 = (nome, attr) => `<div class="bloco cfg"><button class="par" ${attr}><span>‹ ${esc(nome)}</span></button></div>`, voltaConf = () => volta1('Configurações', 'data-sec="conf"');
 T.conf = () => {
-  const n = new Set(emAberto().concat(L.filter(x => x.q || x.k === 'a inserir')).map(x => x.g)).size;
+  const n = new Set(emAberto().filter(x => x.t === 'V').concat(L.filter(x => x.q || x.k === 'a inserir')).map(x => x.g)).size;
   const it = (sec, nome, v = '') => `<button class="par" data-sec="${sec}"><span>${nome}</span><i>${v} ›</i></button>`;
   return `<div class="bloco cfg">${it('categ', 'Categorias')}${it('cta', 'Contas')}${it('orc', 'Orçamento')}${it('rep', 'Repetições')}${it('ins', 'Pendentes', n || '')}</div>
-    <div class="bloco cfg"><label class="par"><span>Esconder o que já se anulou<small>Devoluções e repasses em que o dinheiro já voltou</small></span><input type="checkbox" role="switch" id="zerados" ${escondeZ() ? 'checked' : ''}></label></div>
+    <div class="bloco cfg"><label class="par"><span>Esconder o que já se anulou<small>Devoluções e adiantamentos que somam zero</small></span><input type="checkbox" role="switch" id="zerados" ${escondeZ() ? 'checked' : ''}></label></div>
     <div class="bloco cfg"><button class="par" data-copia><span>Baixar os lançamentos em planilha</span></button>${LOCAL ? '' : '<button class="par" id="sair"><span>Sair da conta</span></button>'}</div>`;
 };
 T.ins = () => {
-  const ord = xs => [...xs].sort((p, q) => q.d.localeCompare(p.d)), ab = ord(emAberto()), c = ord(L.filter(x => x.q && !ab.includes(x))), a = ord(L.filter(x => x.k === 'a inserir' && !x.q));
+  const ord = xs => [...xs].sort((p, q) => q.d.localeCompare(p.d)), ab = ord(emAberto()), ad = ab.filter(x => x.t === 'P'), c = ord(L.filter(x => x.q && !ab.includes(x))), a = ord(L.filter(x => x.k === 'a inserir' && !x.q));
   const bl = (t, sub, xs) => xs.length ? `<div class="bloco"><h2>${t}</h2><p class="sub">${sub}</p>${junta(xs).map(ys => linha(ys, 1)).join('')}</div>` : '', s = xs => num(xs.reduce((s, x) => s + x.v, 0));
-  return voltaConf() + (bl('Esperando o dinheiro voltar', `Devoluções e repasses que ainda não zeraram. Faltam ${s(ab)}.`, ab) + bl('A conferir', 'Já contam nos totais. O que falta está na nota.', c) + bl('Sem categoria', `Toque para escolher. Soma ${s(a)}.`, a) || '<p class="vz">Nada pendente.</p>');
+  return voltaConf() + (bl('Devoluções sem par', 'Copie a compra e lance com o valor negativo.', ab.filter(x => x.t === 'V')) + bl('A conferir', 'Já contam nos totais. O que falta está na nota.', c) + bl('Sem categoria', `Toque para escolher. Soma ${s(a)}.`, a) + bl('Adiantamentos a receber', `Somem quando o valor de volta for lançado. Soma ${s(ad)}.`, ad) || '<p class="vz">Nada pendente.</p>');
 };
 const ALCA = nome => `<button type="button" class="alca" data-alca aria-label="Mover ${esc(nome)}: arraste ou use as setas"><svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 8h14M5 12h14M5 16h14"/></svg></button>`;
 const itemCfg = (attr, nome, sub, chave, seta) => `<div class="itc" data-chave="${esc(chave)}"><button class="nmc" ${attr}><span>${esc(nome)}</span>${sub ? `<small>${esc(sub)}</small>` : ''}</button>${seta || ''}${ALCA(nome)}</div>`;
